@@ -1,3 +1,4 @@
+import json
 import aiosqlite
 from typing import List, Dict, Any, Optional
 from app.config import DB_PATH
@@ -174,3 +175,30 @@ async def update_traffic_totals(traffic_updates: Dict[str, Dict[str, int]]):
                     (rx, tx, domain.lower())
                 )
         await db.commit()
+
+
+STREAM_DEFAULTS: Dict[str, Any] = {
+    "listen_port": 443,
+    "worker_connections": 4096,
+    "proxy_connect_timeout": 10,
+    "proxy_timeout": 3600,
+    "preread_timeout": 30,
+    "reuseport": False,
+    "so_keepalive": True,
+    "tcp_nodelay": True,
+    "proxy_protocol": False,
+    "limit_conn": 0,
+    "default_action": "reject",
+    "default_upstream": "",
+    "access_log": True,
+}
+
+
+async def get_stream_settings() -> Dict[str, Any]:
+    raw = await get_setting("stream_settings")
+    stored = json.loads(raw) if raw else {}
+    return {k: stored.get(k, v) for k, v in STREAM_DEFAULTS.items()}
+
+
+async def save_stream_settings(values: Dict[str, Any]):
+    await set_setting("stream_settings", json.dumps(values))

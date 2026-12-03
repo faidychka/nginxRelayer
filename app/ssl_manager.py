@@ -255,7 +255,7 @@ async def obtain_letsencrypt_certificate(domain: str, email: str = "") -> Tuple[
             pass
 
         logger.info(f"Successfully installed Let's Encrypt certificate for {clean_domain}")
-        return True, f"Доверенный сертификат Let's Encrypt для '{clean_domain}' успешно получен! Браузер теперь подтверждает защищенное соединение."
+        return True, f"Сертификат Let's Encrypt для {clean_domain} получен"
 
     except Exception as e:
         logger.exception("Certbot invocation error")

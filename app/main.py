@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, st
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.config import (
@@ -29,7 +30,9 @@ from app.database import (
     delete_node,
     update_node,
     get_panel_settings,
-    save_panel_settings
+    save_panel_settings,
+    get_stream_settings,
+    save_stream_settings
 )
 from app.nginx_manager import apply_nginx_config, generate_nginx_config
 from app.monitor import monitor
@@ -141,7 +144,7 @@ async def login_page(request: Request):
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if verify_session_token(token):
         return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
-    return render_template("login.html", error=None)
+    return render_template("login.html", error=None, asset_version=ASSET_VERSION)
 
 @app.post("/login")
 async def login_submit(
@@ -157,7 +160,8 @@ async def login_submit(
     return render_template(
         "login.html",
         status_code=status.HTTP_401_UNAUTHORIZED,
-        error="Неверное имя пользователя или пароль"
+        error="Неверный логин или пароль",
+        asset_version=ASSET_VERSION
     )
 
 @app.get("/logout")
@@ -195,6 +199,22 @@ class PanelDomainRequest(BaseModel):
     custom_cert: Optional[str] = Field("", max_length=15000)
     custom_key: Optional[str] = Field("", max_length=15000)
 
+class StreamSettingsRequest(BaseModel):
+    listen_port: int = Field(443, ge=1, le=65535)
+    worker_connections: int = Field(4096, ge=256, le=262144)
+    proxy_connect_timeout: int = Field(10, ge=1, le=300)
+    proxy_timeout: int = Field(3600, ge=10, le=604800)
+    preread_timeout: int = Field(30, ge=1, le=300)
+    reuseport: bool = False
+    so_keepalive: bool = True
+    tcp_nodelay: bool = True
+    proxy_protocol: bool = False
+    limit_conn: int = Field(0, ge=0, le=100000)
+    default_action: Literal["reject", "upstream"] = "reject"
+    # host:port only, it is written verbatim into nginx.conf
+    default_upstream: str = Field("", max_length=120, pattern=r"^$|^[A-Za-z0-9.\-]+:\d{1,5}$|^\[[0-9A-Fa-f:]+\]:\d{1,5}$")
+    access_log: bool = True
+
 class CreateBackupRequest(BaseModel):
     note: Optional[str] = ""
     send_tg: Optional[bool] = False
@@ -213,6 +233,7 @@ async def get_system_status(_: str = Depends(require_auth)):
     panel = await get_panel_settings()
     data = monitor.get_snapshot(nodes)
     data["panel"] = panel
+    data["listen_port"] = (await get_stream_settings())["listen_port"]
     return data
 
 @app.get("/api/system")
@@ -356,12 +377,28 @@ async def remove_node(node_id: int, _: str = Depends(require_auth)):
 
     return {"success": True, "message": "Сервер удалён"}
 
+@app.get("/api/settings/stream")
+async def api_get_stream_settings(_: str = Depends(require_auth)):
+    return await get_stream_settings()
+
+@app.post("/api/settings/stream")
+async def api_save_stream_settings(payload: StreamSettingsRequest, _: str = Depends(require_auth)):
+    if payload.default_action == "upstream" and not payload.default_upstream:
+        raise HTTPException(status_code=400, detail="Укажите адрес резервного апстрима в формате host:port")
+    old = await get_stream_settings()
+    await save_stream_settings(payload.model_dump())
+    success, message = await apply_nginx_config()
+    if not success:
+        await save_stream_settings(old)
+        raise HTTPException(status_code=400, detail=f"Ошибка Nginx: {message}. Настройки отменены.")
+    return {"success": True, "message": "Параметры стрима применены"}
+
 @app.get("/api/config/preview")
 async def preview_nginx_config(_: str = Depends(require_auth)):
     nodes = await get_all_nodes()
     enabled_nodes = [n for n in nodes if n["enabled"]]
     panel_settings = await get_panel_settings()
-    config_text = generate_nginx_config(enabled_nodes, panel_settings)
+    config_text = generate_nginx_config(enabled_nodes, panel_settings, await get_stream_settings())
     return {"config": config_text}
 
 @app.get("/api/settings/panel-domain")
@@ -436,7 +473,7 @@ async def update_panel_domain_settings(payload: PanelDomainRequest, _: str = Dep
             await apply_nginx_config()
             return {
                 "success": True,
-                "message": f"Доверенный сертификат Let's Encrypt получен и применен! Теперь браузер подтверждает безопасное соединение."
+                "message": "Сертификат Let's Encrypt получен и применён"
             }
         else:
             return {

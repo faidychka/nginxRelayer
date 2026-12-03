@@ -1,1152 +1,650 @@
 <!DOCTYPE html>
-<html lang="ru" class="dark">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nginx SNI Relay | Панель управления</title>
-    <!-- Google Fonts: Unbounded & JetBrains Mono -->
+    <title>Nginx Relay</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Unbounded:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        unbounded: ['Unbounded', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
-                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'Segoe UI', 'Roboto', 'sans-serif']
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
 </head>
-<body class="bg-[#090a0d] text-white antialiased min-h-screen selection:bg-white/20 selection:text-white pb-28 md:pb-12 relative overflow-x-hidden">
+<body>
 
-    <!-- Animated Subtle Background Stream @faidyy -->
-    <div class="bg-watermark-stream">
-        <div class="marquee-track move-left">
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-        </div>
-        <div class="marquee-track move-right">
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-        </div>
-        <div class="marquee-track move-left">
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-        </div>
-        <div class="marquee-track move-right">
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-        </div>
-        <div class="marquee-track move-left">
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-            <div class="marquee-content">
-                <span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span><span>•</span><span>@FAIDYY</span>
-            </div>
-        </div>
-    </div>
+    <div class="watermark" aria-hidden="true"><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span></div>
 
-    <!-- Top Navigation Header (Desktop / Tablet) -->
-    <header class="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#090a0d]/90 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-            
-            <!-- Brand -->
-            <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center">
-                    <i data-lucide="shield" class="w-5 h-5 text-white"></i>
-                </div>
+    <header class="topbar">
+        <div class="wrap h-full flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></div>
                 <div>
-                    <div class="flex items-center gap-2">
-                        <span class="font-unbounded font-black text-base sm:text-lg tracking-tight text-white">NGINX RELAY</span>
-                        <span class="px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-white text-[10px] font-mono font-bold tracking-wider uppercase">
-                            SNI Stream
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-2 mt-0.5 text-xs text-white/50">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span class="text-white/60">Маршрутизация активна</span>
+                    <div class="logo-name">Nginx Relay</div>
+                    <div class="flex items-center gap-2 text-xs t3">
+                        <span class="led led-on"></span>
+                        <span>SNI-маршрутизация на <span class="mono t2" id="headerListenPort">:443</span></span>
                     </div>
                 </div>
             </div>
 
-            <!-- Header Action Controls -->
-            <div class="hidden sm:flex items-center gap-3">
-                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="btn-tactile px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs text-white/50 hover:text-white hover:border-white/20 transition-all flex items-center gap-1.5 mr-1" title="Telegram: @faidyy">
-                    <span class="text-[10px] text-white/40">сделано</span>
-                    <span class="font-unbounded font-bold text-white text-[11px]">@faidyy</span>
-                </a>
-
-                <button id="btnOpenSettingsModal" class="btn-tactile btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2" title="Настройки, темы оформления, домен и конфиг">
-                    <i data-lucide="settings" class="w-4 h-4 text-white/80"></i>
+            <div class="hidden sm:flex items-center gap-2">
+                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="credit" title="Telegram">@faidyy</a>
+                <button id="btnOpenSettingsModal" class="btn btn-secondary" title="Настройки">
+                    <i data-lucide="settings-2"></i>
                     <span>Настройки</span>
-                    <span id="headerSettingsDomainDot" class="hidden w-2 h-2 rounded-full bg-emerald-400" title="Домен панели активен"></span>
+                    <span id="headerSettingsDomainDot" class="hidden led led-on" title="Домен панели активен"></span>
                 </button>
-
-                <button id="btnOpenAddModal" class="btn-tactile btn-white px-5 py-2.5 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2">
-                    <i data-lucide="plus" class="w-4 h-4 text-black"></i>
+                <button id="btnOpenAddModal" class="btn btn-primary">
+                    <i data-lucide="plus"></i>
                     <span>Добавить ноду</span>
                 </button>
-
-                <a href="/logout" class="btn-tactile btn-glass px-3.5 py-2.5 rounded-2xl text-xs text-white/60 hover:text-white" title="Выход из панели">
-                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                <a href="/logout" class="btn btn-ghost btn-icon" title="Выйти">
+                    <i data-lucide="log-out"></i>
                 </a>
             </div>
         </div>
     </header>
 
-    <!-- Main Content Area -->
-    <main class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12">
-        
-        <!-- Summary Stats Grid -->
-        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-10">
-            
-            <!-- Stat: Total Nodes -->
-            <div class="glass-panel p-5 sm:p-6">
-                <div class="flex items-center justify-between text-white/50 mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider">Всего нод</span>
-                    <i data-lucide="server" class="w-4 h-4 text-white/40"></i>
-                </div>
-                <div class="font-unbounded font-black text-2xl sm:text-3xl text-white tracking-tight" id="statTotalNodes">0</div>
-                <div class="mt-2 text-xs text-white/60 font-mono" id="statNodeBreakdown">0 акт / 0 откл</div>
-            </div>
+    <main class="wrap main">
 
-            <!-- Stat: Online -->
-            <div class="glass-panel p-5 sm:p-6">
-                <div class="flex items-center justify-between text-white/50 mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider">В сети (Online)</span>
-                    <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
-                </div>
-                <div class="font-unbounded font-black text-2xl sm:text-3xl text-emerald-400 tracking-tight" id="statOnlineNodes">0</div>
-                <div class="mt-2 text-xs text-emerald-300/80 flex items-center gap-1.5 font-medium">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    <span>доступны клиентам</span>
-                </div>
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="card stat">
+                <div class="stat-label">Ноды</div>
+                <div class="stat-value" id="statTotalNodes">0</div>
+                <div class="stat-sub" id="statNodeBreakdown">0 активных, 0 отключено</div>
             </div>
-
-            <!-- Stat: RX Total Speed -->
-            <div class="glass-panel p-5 sm:p-6">
-                <div class="flex items-center justify-between text-white/50 mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider">Скорость RX (Вход)</span>
-                    <i data-lucide="arrow-down-circle" class="w-4 h-4 text-sky-400"></i>
-                </div>
-                <div class="font-unbounded font-black text-2xl sm:text-3xl text-sky-400 tracking-tight" id="statTotalRx">0 B/s</div>
-                <div class="mt-2 text-xs text-white/50 font-medium">входящий поток через Nginx релей</div>
+            <div class="card stat">
+                <div class="stat-label">В сети</div>
+                <div class="stat-value" id="statOnlineNodes">0</div>
+                <div class="stat-sub">отвечают на TCP-проверку</div>
             </div>
-
-            <!-- Stat: TX Total Speed -->
-            <div class="glass-panel p-5 sm:p-6">
-                <div class="flex items-center justify-between text-white/50 mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider">Скорость TX (Исход)</span>
-                    <i data-lucide="arrow-up-circle" class="w-4 h-4 text-zinc-300"></i>
-                </div>
-                <div class="font-unbounded font-black text-2xl sm:text-3xl text-zinc-200 tracking-tight" id="statTotalTx">0 B/s</div>
-                <div class="mt-2 text-xs text-white/50 font-medium">исходящий поток через Nginx релей</div>
+            <div class="card stat">
+                <div class="stat-label">Входящий поток</div>
+                <div class="stat-value" id="statTotalRx">0</div>
+                <div class="stat-sub">клиенты → релей</div>
+            </div>
+            <div class="card stat">
+                <div class="stat-label">Исходящий поток</div>
+                <div class="stat-value" id="statTotalTx">0</div>
+                <div class="stat-sub">релей → клиенты</div>
             </div>
         </section>
 
-        <!-- Host resources (btop-style) -->
-        <section class="glass-panel p-5 sm:p-6 mb-10" id="systemSection">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 mb-5">
-                <h2 class="font-unbounded font-extrabold text-lg text-white tracking-tight flex items-center gap-2.5">
-                    <i data-lucide="cpu" class="w-5 h-5 text-white/70"></i><span>Сервер</span>
-                    <span class="text-xs font-mono font-normal text-white/40" id="sysHostname"></span>
-                </h2>
-                <div class="text-[11px] font-mono text-white/50 flex flex-wrap gap-x-4 gap-y-1" id="sysInfoLine"></div>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div class="sys-card">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/60"><i data-lucide="cpu" class="w-4 h-4"></i>CPU</span>
-                        <span class="text-xs font-mono text-white/80" id="sysCpuLegend">0%</span>
-                    </div>
-                    <div class="sys-chart-box"><canvas id="sysCpuCanvas"></canvas></div>
-                    <div class="mt-2 text-[11px] font-mono text-white/50" id="sysCpuSub"></div>
-                </div>
-                <div class="sys-card">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/60"><i data-lucide="memory-stick" class="w-4 h-4"></i>Память</span>
-                        <span class="text-xs font-mono text-white/80" id="sysMemLegend">0%</span>
-                    </div>
-                    <div class="sys-chart-box"><canvas id="sysMemCanvas"></canvas></div>
-                    <div class="mt-2 text-[11px] font-mono text-white/50" id="sysMemSub"></div>
-                </div>
-                <div class="sys-card">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/60"><i data-lucide="network" class="w-4 h-4"></i>Сеть</span>
-                        <span class="text-xs font-mono text-white/80" id="sysNetLegend"></span>
-                    </div>
-                    <div class="sys-chart-box"><canvas id="sysNetCanvas"></canvas></div>
-                    <div class="mt-2 text-[11px] font-mono text-white/50" id="sysNetSub"></div>
-                </div>
-                <div class="sys-card">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/60"><i data-lucide="hard-drive" class="w-4 h-4"></i>Диск I/O</span>
-                        <span class="text-xs font-mono text-white/80" id="sysDiskLegend"></span>
-                    </div>
-                    <div class="sys-chart-box"><canvas id="sysDiskCanvas"></canvas></div>
-                    <div class="mt-2 text-[11px] font-mono text-white/50" id="sysDiskSub"></div>
+        <section class="section" id="systemSection">
+            <div class="section-head">
+                <div>
+                    <h2 class="h2">Сервер <span class="mono t3 h2-meta" id="sysHostname"></span></h2>
+                    <div class="meta-line" id="sysInfoLine"></div>
                 </div>
             </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-                <div class="sys-card">
-                    <div class="text-xs font-semibold uppercase tracking-wider text-white/60 mb-3">Ядра CPU</div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1.5" id="sysCoreBars"></div>
-                    <div class="text-xs font-semibold uppercase tracking-wider text-white/60 mt-4 mb-2">Хранилище</div>
-                    <div id="sysStorageBars" class="space-y-1.5"></div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="card p-5 lg:col-span-2">
+                    <div class="chart-head">
+                        <span class="card-title">Сеть</span>
+                        <span class="legend">
+                            <span><i class="sw sw-rx"></i>приём <b class="mono" id="sysNetRx">0 B/s</b></span>
+                            <span><i class="sw sw-tx"></i>отдача <b class="mono" id="sysNetTx">0 B/s</b></span>
+                        </span>
+                    </div>
+                    <div class="chart chart-lg"><canvas id="sysNetCanvas"></canvas></div>
+                    <div class="chart-foot mono" id="sysNetSub"></div>
                 </div>
-                <div class="sys-card">
-                    <div class="text-xs font-semibold uppercase tracking-wider text-white/60 mb-2">Процессы</div>
-                    <table class="w-full text-[11px] font-mono">
-                        <thead class="text-white/40"><tr><th class="text-left font-normal py-1">PID</th><th class="text-left font-normal">Имя</th><th class="text-right font-normal">Потоки</th><th class="text-right font-normal">CPU</th><th class="text-right font-normal">RAM</th></tr></thead>
-                        <tbody id="sysProcBody" class="text-white/80"></tbody>
+
+                <div class="card p-5">
+                    <div class="chart-head">
+                        <span class="card-title">Процессор</span>
+                        <span class="figure mono" id="sysCpuLegend">0%</span>
+                    </div>
+                    <div class="chart chart-sm"><canvas id="sysCpuCanvas"></canvas></div>
+                    <div class="chart-foot mono" id="sysCpuSub"></div>
+                    <div class="core-grid" id="sysCoreBars"></div>
+                </div>
+
+                <div class="card p-5">
+                    <div class="chart-head">
+                        <span class="card-title">Память</span>
+                        <span class="figure mono" id="sysMemLegend">0%</span>
+                    </div>
+                    <div class="chart chart-sm"><canvas id="sysMemCanvas"></canvas></div>
+                    <div class="chart-foot mono" id="sysMemSub"></div>
+                    <div class="space-y-2 mt-4" id="sysStorageBars"></div>
+                </div>
+
+                <div class="card p-5">
+                    <div class="chart-head">
+                        <span class="card-title">Диск</span>
+                        <span class="figure-sm mono" id="sysDiskLegend"></span>
+                    </div>
+                    <div class="chart chart-sm"><canvas id="sysDiskCanvas"></canvas></div>
+                    <div class="chart-foot mono" id="sysDiskSub"></div>
+                </div>
+
+                <div class="card p-5">
+                    <div class="chart-head"><span class="card-title">Процессы</span></div>
+                    <table class="table">
+                        <thead><tr><th>PID</th><th>Имя</th><th class="r">Потоки</th><th class="r">CPU</th><th class="r">RAM</th></tr></thead>
+                        <tbody id="sysProcBody"></tbody>
                     </table>
                 </div>
             </div>
         </section>
 
-        <!-- Section Heading & Auto-refresh status -->
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pb-4 border-b border-white/[0.08]">
-            <div>
-                <h2 class="font-unbounded font-extrabold text-lg sm:text-xl text-white tracking-tight flex items-center gap-2.5">
-                    <span>VPN-ноды и SNI Маршрутизация</span>
-                </h2>
-                <p class="text-xs text-white/50 mt-1">
-                    Трафик разделяется по доменному имени ClientHello TLS и направляется на соответствующий сервер
-                </p>
-            </div>
-            <!-- Auto-refresh interval round capsule selector -->
-            <div class="flex items-center gap-2 self-start sm:self-auto">
-                <div class="flex items-center gap-1 p-1 rounded-full bg-black/70 border border-white/10 text-xs font-mono shadow-sm">
-                    <span class="flex items-center gap-1.5 pl-2.5 pr-1 text-white/50 text-[11px]" title="Частота опроса метрик">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" id="pollingPulseDot"></span>
-                        <span class="hidden lg:inline text-white/40">Опрос:</span>
-                    </span>
-                    <button type="button" class="poll-interval-btn btn-tactile px-3 py-1 rounded-full text-[11px] font-bold" data-interval="2500" title="Авто-обновление каждые 2.5 секунды">
-                        2.5 сек
-                    </button>
-                    <button type="button" class="poll-interval-btn btn-tactile px-3 py-1 rounded-full text-[11px] font-bold active" data-interval="30000" title="Авто-обновление каждые 30 секунд (по умолчанию)">
-                        30 сек
-                    </button>
-                    <button type="button" class="poll-interval-btn btn-tactile px-3 py-1 rounded-full text-[11px] font-bold" data-interval="300000" title="Авто-обновление каждые 5 минут">
-                        5 мин
-                    </button>
+        <section class="section">
+            <div class="section-head">
+                <div>
+                    <h2 class="h2">Ноды</h2>
+                    <p class="t3 text-sm mt-1">nginx читает SNI из ClientHello и пересылает TCP-поток на нужный сервер, не расшифровывая его</p>
+                </div>
+                <div class="seg" title="Частота обновления">
+                    <span class="seg-label"><span class="led led-on" id="pollingPulseDot"></span>Обновление</span>
+                    <button type="button" class="poll-interval-btn" data-interval="2500">2,5 с</button>
+                    <button type="button" class="poll-interval-btn active" data-interval="30000">30 с</button>
+                    <button type="button" class="poll-interval-btn" data-interval="300000">5 мин</button>
                 </div>
             </div>
-        </div>
 
-        <!-- Node Cards Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="nodesContainer">
-            <!-- Dynamic Node Cards populated by app.js -->
-        </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="nodesContainer"></div>
 
-        <!-- Empty State (When 0 nodes exist) -->
-        <div class="glass-panel p-12 text-center max-w-lg mx-auto my-12" id="emptyState" style="display: none;">
-            <div class="w-20 h-20 rounded-3xl bg-white/[0.05] border border-white/10 flex items-center justify-center mx-auto mb-6 shadow-inner">
-                <i data-lucide="globe" class="w-10 h-10 text-white/80"></i>
+            <div class="card empty" id="emptyState" style="display: none;">
+                <div class="route-demo mono"><span>клиент</span><i></i><span class="t1">:443</span><i></i><span>нода</span></div>
+                <h3 class="h3">Пока нет ни одной ноды</h3>
+                <p class="t2 text-sm">Подключения сейчас закрывает заглушка <code>reject_backend</code>. Добавьте ноду, и nginx начнёт пересылать трафик</p>
+                <button id="btnEmptyAdd" class="btn btn-primary"><i data-lucide="plus"></i><span>Добавить ноду</span></button>
             </div>
-            <h3 class="font-unbounded font-extrabold text-lg text-white mb-2">Ноды пока не добавлены</h3>
-            <p class="text-xs text-white/50 leading-relaxed mb-6">
-                В Nginx Stream сейчас 0 серверов. Все входящие подключения автоматически отклоняются безопасным заглушечным апстримом (<code class="text-white font-mono">reject_backend</code>).
-            </p>
-            <button id="btnEmptyAdd" class="btn-tactile btn-white px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 shadow-lg">
-                <i data-lucide="plus" class="w-4 h-4 text-black"></i>
-                <span>Добавить первый сервер</span>
-            </button>
-        </div>
+        </section>
     </main>
 
-    <!-- Mobile Floating Island Dock -->
-    <div class="island-dock sm:hidden">
-        <button id="btnMobileAdd" class="btn-tactile btn-white px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md">
-            <i data-lucide="plus" class="w-4 h-4 text-black"></i>
-            <span>Нода</span>
-        </button>
+    <nav class="dock sm:hidden">
+        <button id="btnMobileAdd" class="btn btn-primary"><i data-lucide="plus"></i><span>Нода</span></button>
+        <button id="btnMobileSettings" class="btn btn-secondary"><i data-lucide="settings-2"></i><span>Настройки</span></button>
+        <a href="/logout" class="btn btn-ghost btn-icon" title="Выйти"><i data-lucide="log-out"></i></a>
+    </nav>
 
-        <button id="btnMobileSettings" class="btn-tactile btn-glass px-3.5 py-2.5 rounded-full text-xs flex items-center gap-1.5">
-            <i data-lucide="settings" class="w-4 h-4 text-white/80"></i>
-            <span>Настройки</span>
-        </button>
-
-        <a href="/logout" class="btn-tactile btn-glass p-2.5 rounded-full text-white/60">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-        </a>
-    </div>
-
-    <!-- Modal: Add Node -->
+    <!-- Add node -->
     <div class="modal-overlay" id="addModal">
         <div class="modal-box">
-            <!-- Modal Header -->
-            <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-white/[0.08] border border-white/20 flex items-center justify-center text-white">
-                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                    </div>
-                    <h3 class="font-unbounded font-bold text-sm text-white">Добавить VPN-ноду</h3>
-                </div>
-                <button class="btn-tactile p-1.5 rounded-xl text-white/50 hover:text-white hover:bg-white/10" id="btnCloseAddModal">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+            <div class="modal-head">
+                <h3 class="h3">Новая нода</h3>
+                <button class="btn btn-ghost btn-icon" id="btnCloseAddModal" title="Закрыть"><i data-lucide="x"></i></button>
             </div>
-
-            <!-- Modal Body Form -->
             <form id="formAddNode">
-                <div class="p-6 space-y-4">
-                    
-                    <!-- Location Name -->
-                    <div>
-                        <label for="nodeName" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                            Название локации
-                        </label>
-                        <input type="text" id="nodeName" name="name" required placeholder="Например: Нидерланды 10G" maxlength="60"
-                            class="w-full px-4 py-2.5 rounded-xl input-glass text-sm">
+                <div class="modal-body modal-scroll space-y-4">
+                    <div class="field">
+                        <label for="nodeName">Название</label>
+                        <input type="text" id="nodeName" name="name" required maxlength="60" class="input" placeholder="Нидерланды, 10G">
                     </div>
-
-                    <!-- SNI Domain -->
-                    <div>
-                        <label for="nodeDomain" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                            Домен (SNI host)
-                        </label>
-                        <input type="text" id="nodeDomain" name="domain" required placeholder="nl.example.com" maxlength="120"
-                            class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                        <span class="text-[11px] text-white/40 mt-1 block">Доменное имя, которое клиент передает в TLS ClientHello</span>
+                    <div class="field">
+                        <label for="nodeDomain">SNI-домен</label>
+                        <input type="text" id="nodeDomain" name="domain" required maxlength="120" class="input mono" placeholder="nl.example.com">
+                        <p class="hint">Имя из TLS ClientHello, по нему nginx выбирает ноду</p>
                     </div>
-
-                    <!-- Target Host & Port -->
                     <div class="grid grid-cols-3 gap-3">
-                        <div class="col-span-2">
-                            <label for="nodeUpstream" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                Целевой хост / IP
-                            </label>
-                            <input type="text" id="nodeUpstream" name="upstream_host" placeholder="Оставьте пустым, если совпадает с доменом"
-                                class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
+                        <div class="field col-span-2">
+                            <label for="nodeUpstream">Хост назначения</label>
+                            <input type="text" id="nodeUpstream" name="upstream_host" class="input mono" placeholder="Пусто, если совпадает с доменом">
                         </div>
-                        <div>
-                            <label for="nodePort" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                Порт
-                            </label>
-                            <input type="number" id="nodePort" name="port" value="443" min="1" max="65535" required
-                                class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
+                        <div class="field">
+                            <label for="nodePort">Порт</label>
+                            <input type="number" id="nodePort" name="port" value="443" min="1" max="65535" required class="input mono">
                         </div>
                     </div>
-
-                    <!-- Country Flag & Indicator -->
-                    <div>
-                        <label for="nodeCountry" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                            Флаг страны / Локация
-                        </label>
-                        <div class="flex items-center gap-3 mb-2.5">
-                            <div id="flagPreviewBox" class="w-12 h-10 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0">
-                                <img src="https://flagcdn.com/w80/nl.png" width="28" height="19" class="rounded-sm">
-                            </div>
-                            <input type="text" id="nodeCountry" name="country_code" value="NL" placeholder="NL, DE, US, FI..." maxlength="10"
-                                class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono uppercase">
+                    <div class="field">
+                        <label for="nodeCountry">Страна</label>
+                        <div class="flex items-center gap-2">
+                            <div id="flagPreviewBox" class="flag-box"><img src="https://flagcdn.com/w80/nl.png" width="24" height="16" alt=""></div>
+                            <input type="text" id="nodeCountry" name="country_code" value="NL" maxlength="10" class="input mono uppercase" placeholder="NL, DE, US">
                         </div>
-                        
-                        <!-- Interactive Quick Flags Container with Real Flag Graphics -->
-                        <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-xl bg-black/60 border border-white/10">
-                            <span class="flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="18" height="12" class="rounded-[2px]"> NL</span>
-                            <span class="flag-chip" data-flag="DE"><img src="https://flagcdn.com/w40/de.png" width="18" height="12" class="rounded-[2px]"> DE</span>
-                            <span class="flag-chip" data-flag="FI"><img src="https://flagcdn.com/w40/fi.png" width="18" height="12" class="rounded-[2px]"> FI</span>
-                            <span class="flag-chip" data-flag="SG"><img src="https://flagcdn.com/w40/sg.png" width="18" height="12" class="rounded-[2px]"> SG</span>
-                            <span class="flag-chip" data-flag="US"><img src="https://flagcdn.com/w40/us.png" width="18" height="12" class="rounded-[2px]"> US</span>
-                            <span class="flag-chip" data-flag="GB"><img src="https://flagcdn.com/w40/gb.png" width="18" height="12" class="rounded-[2px]"> GB</span>
-                            <span class="flag-chip" data-flag="JP"><img src="https://flagcdn.com/w40/jp.png" width="18" height="12" class="rounded-[2px]"> JP</span>
-                            <span class="flag-chip" data-flag="FR"><img src="https://flagcdn.com/w40/fr.png" width="18" height="12" class="rounded-[2px]"> FR</span>
-                            <span class="flag-chip" data-flag="SE"><img src="https://flagcdn.com/w40/se.png" width="18" height="12" class="rounded-[2px]"> SE</span>
-                            <span class="flag-chip" data-flag="PL"><img src="https://flagcdn.com/w40/pl.png" width="18" height="12" class="rounded-[2px]"> PL</span>
-                            <span class="flag-chip" data-flag="TR"><img src="https://flagcdn.com/w40/tr.png" width="18" height="12" class="rounded-[2px]"> TR</span>
-                            <span class="flag-chip" data-flag="CH"><img src="https://flagcdn.com/w40/ch.png" width="18" height="12" class="rounded-[2px]"> CH</span>
-                            <span class="flag-chip" data-flag="CA"><img src="https://flagcdn.com/w40/ca.png" width="18" height="12" class="rounded-[2px]"> CA</span>
-                            <span class="flag-chip" data-flag="AU"><img src="https://flagcdn.com/w40/au.png" width="18" height="12" class="rounded-[2px]"> AU</span>
-                            <span class="flag-chip" data-flag="HK"><img src="https://flagcdn.com/w40/hk.png" width="18" height="12" class="rounded-[2px]"> HK</span>
-                            <span class="flag-chip" data-flag="KZ"><img src="https://flagcdn.com/w40/kz.png" width="18" height="12" class="rounded-[2px]"> KZ</span>
-                            <span class="flag-chip" data-flag="AE"><img src="https://flagcdn.com/w40/ae.png" width="18" height="12" class="rounded-[2px]"> AE</span>
-                            <span class="flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="18" height="12" class="rounded-[2px]"> IS</span>
-                            <span class="flag-chip" data-flag="⚡"><span class="emoji-flag">⚡</span> FAST</span>
-                            <span class="flag-chip" data-flag="🛡️"><span class="emoji-flag">🛡️</span> SECURE</span>
+                        <div class="flag-grid">
+                            <button type="button" class="flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="16" height="11" alt="">NL</button>
+                            <button type="button" class="flag-chip" data-flag="DE"><img src="https://flagcdn.com/w40/de.png" width="16" height="11" alt="">DE</button>
+                            <button type="button" class="flag-chip" data-flag="FI"><img src="https://flagcdn.com/w40/fi.png" width="16" height="11" alt="">FI</button>
+                            <button type="button" class="flag-chip" data-flag="SG"><img src="https://flagcdn.com/w40/sg.png" width="16" height="11" alt="">SG</button>
+                            <button type="button" class="flag-chip" data-flag="US"><img src="https://flagcdn.com/w40/us.png" width="16" height="11" alt="">US</button>
+                            <button type="button" class="flag-chip" data-flag="GB"><img src="https://flagcdn.com/w40/gb.png" width="16" height="11" alt="">GB</button>
+                            <button type="button" class="flag-chip" data-flag="JP"><img src="https://flagcdn.com/w40/jp.png" width="16" height="11" alt="">JP</button>
+                            <button type="button" class="flag-chip" data-flag="FR"><img src="https://flagcdn.com/w40/fr.png" width="16" height="11" alt="">FR</button>
+                            <button type="button" class="flag-chip" data-flag="SE"><img src="https://flagcdn.com/w40/se.png" width="16" height="11" alt="">SE</button>
+                            <button type="button" class="flag-chip" data-flag="PL"><img src="https://flagcdn.com/w40/pl.png" width="16" height="11" alt="">PL</button>
+                            <button type="button" class="flag-chip" data-flag="TR"><img src="https://flagcdn.com/w40/tr.png" width="16" height="11" alt="">TR</button>
+                            <button type="button" class="flag-chip" data-flag="CH"><img src="https://flagcdn.com/w40/ch.png" width="16" height="11" alt="">CH</button>
+                            <button type="button" class="flag-chip" data-flag="CA"><img src="https://flagcdn.com/w40/ca.png" width="16" height="11" alt="">CA</button>
+                            <button type="button" class="flag-chip" data-flag="AU"><img src="https://flagcdn.com/w40/au.png" width="16" height="11" alt="">AU</button>
+                            <button type="button" class="flag-chip" data-flag="HK"><img src="https://flagcdn.com/w40/hk.png" width="16" height="11" alt="">HK</button>
+                            <button type="button" class="flag-chip" data-flag="KZ"><img src="https://flagcdn.com/w40/kz.png" width="16" height="11" alt="">KZ</button>
+                            <button type="button" class="flag-chip" data-flag="AE"><img src="https://flagcdn.com/w40/ae.png" width="16" height="11" alt="">AE</button>
+                            <button type="button" class="flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="16" height="11" alt="">IS</button>
                         </div>
                     </div>
-
-                    <!-- Note -->
-                    <div class="p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-white/60 flex items-start gap-2">
-                        <i data-lucide="info" class="w-4 h-4 shrink-0 text-white/80 mt-0.5"></i>
-                        <span>Конфигурация будет проверена командой <code class="font-mono text-white">nginx -t</code> перед применением и откатится при ошибке.</span>
-                    </div>
+                    <p class="note"><i data-lucide="info"></i><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
                 </div>
-
-                <!-- Modal Footer -->
-                <div class="px-6 py-4 bg-black/60 border-t border-white/10 flex items-center justify-end gap-3">
-                    <button type="button" class="btn-tactile btn-glass px-4 py-2 rounded-xl text-xs font-semibold" id="btnCancelAdd">
-                        Отмена
-                    </button>
-                    <button type="submit" class="btn-tactile btn-white px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider" id="btnSubmitAdd">
-                        Сохранить и применить
-                    </button>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-secondary" id="btnCancelAdd">Отмена</button>
+                    <button type="submit" class="btn btn-primary" id="btnSubmitAdd">Добавить и применить</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Unified Settings Modal -->
+    <!-- Settings -->
     <div class="modal-overlay" id="settingsModal">
-        <div class="modal-box !max-w-2xl">
-            <!-- Modal Header -->
-            <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-white/[0.08] border border-white/20 flex items-center justify-center text-white">
-                        <i data-lucide="settings" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-unbounded font-bold text-sm text-white">Параметры и настройки</h3>
-                        <p class="text-[11px] text-white/40">Оформление, домен веб-панели и конфигурация Nginx</p>
-                    </div>
-                </div>
-                <button class="btn-tactile p-1.5 rounded-xl text-white/50 hover:text-white hover:bg-white/10" id="btnCloseSettingsModal">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+        <div class="modal-box modal-lg">
+            <div class="modal-head">
+                <h3 class="h3">Настройки</h3>
+                <button class="btn btn-ghost btn-icon" id="btnCloseSettingsModal" title="Закрыть"><i data-lucide="x"></i></button>
             </div>
 
-            <!-- Tab Switcher Navigation -->
-            <div class="px-6 pt-3 border-b border-white/10 flex items-center gap-2 bg-black/40 overflow-x-auto">
-                <button id="tabSettingsThemeBtn" class="tab-nav-btn active flex items-center gap-2 px-3 py-2 text-xs font-bold font-unbounded shrink-0">
-                    <i data-lucide="palette" class="w-3.5 h-3.5"></i>
-                    <span>Оформление</span>
-                </button>
-                <button id="tabSettingsDomainBtn" class="tab-nav-btn flex items-center gap-2 px-3 py-2 text-xs font-bold font-unbounded shrink-0">
-                    <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-                    <span>Домен панели (443)</span>
-                </button>
-                <button id="tabSettingsBackupBtn" class="tab-nav-btn flex items-center gap-2 px-3 py-2 text-xs font-bold font-unbounded shrink-0">
-                    <i data-lucide="archive" class="w-3.5 h-3.5"></i>
-                    <span>Бекапы и Telegram</span>
-                </button>
-                <button id="tabSettingsNginxBtn" class="tab-nav-btn flex items-center gap-2 px-3 py-2 text-xs font-bold font-unbounded shrink-0">
-                    <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
-                    <span>Конфиг Nginx</span>
-                </button>
+            <div class="tabs">
+                <button id="tabSettingsStreamBtn" class="tab-nav-btn">Стрим</button>
+                <button id="tabSettingsDomainBtn" class="tab-nav-btn">Домен панели</button>
+                <button id="tabSettingsBackupBtn" class="tab-nav-btn">Бекапы</button>
+                <button id="tabSettingsNginxBtn" class="tab-nav-btn">nginx.conf</button>
+                <button id="tabSettingsThemeBtn" class="tab-nav-btn active">Оформление</button>
             </div>
 
-            <!-- Modal Content Panes -->
-            <div class="p-6 max-h-[72vh] overflow-y-auto">
-                
-                <!-- Tab 1: Theme Selector -->
-                <div id="paneSettingsTheme" class="tab-pane active space-y-4">
-                    <div>
-                        <h4 class="font-unbounded font-bold text-xs uppercase tracking-wider text-white mb-1">
-                            Цветовая тема интерфейса
-                        </h4>
-                        <p class="text-xs text-white/50 mb-4">
-                            Выберите цветовую схему. Настройка сохраняется в вашем браузере.
-                        </p>
-                    </div>
+            <div class="modal-body modal-scroll">
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <!-- Theme: Dark (Черно-белый) -->
-                        <div class="theme-card p-4 rounded-2xl cursor-pointer flex flex-col justify-between active" data-theme-val="dark">
-                            <div>
-                                <div class="h-14 rounded-xl bg-[#090a0d] border border-white/20 p-2.5 flex items-center justify-between mb-3 shadow-inner">
-                                    <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
-                                    <span class="w-10 h-2 rounded-full bg-white/25"></span>
-                                    <span class="w-3.5 h-3.5 rounded-full bg-emerald-400"></span>
+                <div id="paneSettingsStream" class="tab-pane hidden">
+                    <form id="formStreamSettings" class="space-y-6">
+                        <div>
+                            <div class="group-title">Приём</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="field">
+                                    <label for="streamListenPort">Порт</label>
+                                    <div class="input-unit"><input type="number" id="streamListenPort" min="1" max="65535" required class="input mono"></div>
+                                    <p class="hint">Где nginx слушает TLS</p>
                                 </div>
-                                <div class="font-unbounded font-bold text-xs text-white mb-0.5">Черно-белый</div>
-                                <div class="text-[11px] text-white/50">Глубокий темный OLED монохром</div>
-                            </div>
-                            <div class="mt-4 pt-2 border-t border-white/10 flex items-center justify-between">
-                                <span class="text-[10px] font-mono text-white/40">Dark OLED</span>
-                                <span class="theme-check-icon w-4 h-4 rounded-full border border-white/40 flex items-center justify-center text-[10px]"></span>
+                                <div class="field">
+                                    <label for="streamWorkerConnections">Соединений на воркер</label>
+                                    <div class="input-unit"><input type="number" id="streamWorkerConnections" min="256" max="262144" required class="input mono"></div>
+                                    <p class="hint">worker_connections</p>
+                                </div>
+                                <div class="field">
+                                    <label for="streamLimitConn">Лимит на IP</label>
+                                    <div class="input-unit"><input type="number" id="streamLimitConn" min="0" max="100000" required class="input mono"></div>
+                                    <p class="hint">0 — без ограничения</p>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Theme: Light (Белый-черный) -->
-                        <div class="theme-card p-4 rounded-2xl cursor-pointer flex flex-col justify-between" data-theme-val="light">
-                            <div>
-                                <div class="h-14 rounded-xl bg-[#f1f3f7] border border-black/15 p-2.5 flex items-center justify-between mb-3 shadow-inner">
-                                    <span class="w-3.5 h-3.5 rounded-full bg-black"></span>
-                                    <span class="w-10 h-2 rounded-full bg-black/25"></span>
-                                    <span class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span>
+                        <div>
+                            <div class="group-title">Таймауты</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="field">
+                                    <label for="streamConnectTimeout">Подключение к ноде</label>
+                                    <div class="input-unit"><input type="number" id="streamConnectTimeout" min="1" max="300" required class="input mono"><span class="unit">с</span></div>
+                                    <p class="hint">proxy_connect_timeout</p>
                                 </div>
-                                <div class="font-unbounded font-bold text-xs text-white mb-0.5">Белый-черный</div>
-                                <div class="text-[11px] text-white/50">Чистый студийный светлый стиль</div>
-                            </div>
-                            <div class="mt-4 pt-2 border-t border-white/10 flex items-center justify-between">
-                                <span class="text-[10px] font-mono text-white/40">Studio Light</span>
-                                <span class="theme-check-icon w-4 h-4 rounded-full border border-white/40 flex items-center justify-center text-[10px]"></span>
+                                <div class="field">
+                                    <label for="streamProxyTimeout">Простой сессии</label>
+                                    <div class="input-unit"><input type="number" id="streamProxyTimeout" min="10" max="604800" required class="input mono"><span class="unit">с</span></div>
+                                    <p class="hint">proxy_timeout, 3600 — час</p>
+                                </div>
+                                <div class="field">
+                                    <label for="streamPrereadTimeout">Чтение ClientHello</label>
+                                    <div class="input-unit"><input type="number" id="streamPrereadTimeout" min="1" max="300" required class="input mono"><span class="unit">с</span></div>
+                                    <p class="hint">preread_timeout</p>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Theme: Red-Blue (Красно-синий) -->
-                        <div class="theme-card p-4 rounded-2xl cursor-pointer flex flex-col justify-between" data-theme-val="red-blue">
-                            <div>
-                                <div class="h-14 rounded-xl bg-[#06080e] border border-sky-500/30 p-2.5 flex items-center justify-between mb-3 shadow-inner">
-                                    <span class="w-3.5 h-3.5 rounded-full bg-sky-400"></span>
-                                    <span class="w-10 h-2 rounded-full bg-sky-400/30"></span>
-                                    <span class="w-3.5 h-3.5 rounded-full bg-red-500"></span>
+                        <div>
+                            <div class="group-title">Неизвестный SNI</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="field">
+                                    <label for="streamDefaultAction">Что делать</label>
+                                    <select id="streamDefaultAction" class="input">
+                                        <option value="reject">Закрыть соединение</option>
+                                        <option value="upstream">Отправить на резервный сервер</option>
+                                    </select>
                                 </div>
-                                <div class="font-unbounded font-bold text-xs text-white mb-0.5">Красно-синий</div>
-                                <div class="text-[11px] text-white/50">RX синий / TX красный кибер</div>
-                            </div>
-                            <div class="mt-4 pt-2 border-t border-white/10 flex items-center justify-between">
-                                <span class="text-[10px] font-mono text-white/40">Cyber Bi-Color</span>
-                                <span class="theme-check-icon w-4 h-4 rounded-full border border-white/40 flex items-center justify-center text-[10px]"></span>
+                                <div class="field sm:col-span-2">
+                                    <label for="streamDefaultUpstream">Резервный сервер</label>
+                                    <input type="text" id="streamDefaultUpstream" maxlength="120" class="input mono" placeholder="127.0.0.1:8443">
+                                    <p class="hint">host:port, например сайт-заглушка, чтобы порт выглядел как обычный HTTPS</p>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- Ad-Free & Watermark Removal Banner -->
-                    <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-500/[0.08] via-yellow-500/[0.04] to-transparent border border-amber-400/20 flex items-center justify-between gap-4 mt-5">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center text-amber-400 shrink-0">
-                                <i data-lucide="crown" class="w-4 h-4"></i>
-                            </div>
-                            <div>
-                                <div class="font-unbounded font-bold text-xs text-white flex items-center gap-2">
-                                    <span>Отключить рекламу и фон @faidyy</span>
-                                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">$200</span>
-                                </div>
-                                <div class="text-[11px] text-white/50">Полное скрытие водяных знаков автора и VIP статус</div>
-                            </div>
-                        </div>
-                        <button type="button" id="btnSettingsOpenAdFree" class="btn-tactile px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-black flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer">
-                            <span>Убрать ($200)</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Tab 2: Panel Domain & Port 443 -->
-                <div id="paneSettingsDomain" class="tab-pane hidden space-y-4">
-                    <form id="formPanelDomain">
-                        <div class="space-y-4">
-                            <!-- Enable Toggle Switch -->
-                            <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center justify-between">
-                                <div>
-                                    <span class="font-unbounded font-bold text-xs text-white block">Маршрутизация домена панели</span>
-                                    <span class="text-[11px] text-white/50">Проксировать HTTPS-запросы к этому домену в веб-панель</span>
-                                </div>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" id="panelDomainEnabled" name="enabled" class="sr-only peer">
-                                    <div class="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                        <div>
+                            <div class="group-title">Сокеты и протокол</div>
+                            <div class="list">
+                                <label class="row-toggle">
+                                    <span><span class="t1 block">PROXY protocol к нодам</span><span class="hint">Ноды увидят настоящий IP клиента. Включайте, только если нода его принимает</span></span>
+                                    <input type="checkbox" id="streamProxyProtocol" class="switch">
+                                </label>
+                                <label class="row-toggle">
+                                    <span><span class="t1 block">TCP keepalive</span><span class="hint">so_keepalive на слушающем сокете, быстрее находит оборванные сессии</span></span>
+                                    <input type="checkbox" id="streamSoKeepalive" class="switch">
+                                </label>
+                                <label class="row-toggle">
+                                    <span><span class="t1 block">TCP_NODELAY</span><span class="hint">Меньше задержка на мелких пакетах</span></span>
+                                    <input type="checkbox" id="streamTcpNodelay" class="switch">
+                                </label>
+                                <label class="row-toggle">
+                                    <span><span class="t1 block">reuseport</span><span class="hint">Свой сокет на каждый воркер, ровнее нагрузка на многоядерных серверах</span></span>
+                                    <input type="checkbox" id="streamReuseport" class="switch">
+                                </label>
+                                <label class="row-toggle">
+                                    <span><span class="t1 block">Журнал сессий</span><span class="hint">Без него не будет статистики трафика и списка подключений</span></span>
+                                    <input type="checkbox" id="streamAccessLog" class="switch">
                                 </label>
                             </div>
+                        </div>
 
-                            <!-- Domain & Port Inputs Side-by-Side (Рядом) -->
-                            <div class="grid grid-cols-3 gap-3">
-                                <div class="col-span-2">
-                                    <label for="panelDomainInput" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                        Домен панели (SNI host)
-                                    </label>
-                                    <input type="text" id="panelDomainInput" name="domain" placeholder="panel.yourdomain.com" maxlength="120"
-                                        class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                                    <span class="text-[11px] text-white/40 mt-1 block">Доменное имя ClientHello TLS</span>
-                                </div>
-                                <div>
-                                    <label for="panelPortInput" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                        Порт
-                                    </label>
-                                    <input type="number" id="panelPortInput" name="port" value="443" min="1" max="65535" required
-                                        class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                                    <span class="text-[11px] text-white/40 mt-1 block">Порт стрима (443)</span>
-                                </div>
-                            </div>
-
-                            <!-- Active URL Preview Box -->
-                            <div id="panelUrlPreviewCard" class="p-3.5 rounded-xl bg-black/60 border border-white/10 flex items-center justify-between">
-                                <div class="flex items-center gap-2 text-xs truncate max-w-[340px]">
-                                    <span class="text-white/40 shrink-0">Ссылка:</span>
-                                    <a id="panelPreviewLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-sky-400 font-bold hover:underline flex items-center gap-1 truncate">
-                                        <span id="panelPreviewUrl">https://...:443</span>
-                                        <i data-lucide="external-link" class="w-3.5 h-3.5 shrink-0"></i>
-                                    </a>
-                                </div>
-                                <button type="button" id="btnCopyPanelUrl" class="btn-tactile shrink-0 px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 text-xs text-white/70 hover:text-white flex items-center gap-1.5">
-                                    <i data-lucide="copy" class="w-3 h-3"></i>
-                                    <span>Копировать</span>
-                                </button>
-                            </div>
-
-                            <!-- SSL Certificate Type -->
-                            <div>
-                                <div class="flex items-center justify-between mb-2">
-                                    <label class="block text-xs font-semibold uppercase tracking-wider text-white/60">
-                                        Тип SSL-сертификата
-                                    </label>
-                                    <button type="button" id="btnIssueLetsEncrypt" class="btn-tactile px-3 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm" title="Выпустить настоящий доверенный SSL от Let's Encrypt">
-                                        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
-                                        <span>Выпустить Let's Encrypt</span>
-                                    </button>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    <!-- Option 1: Let's Encrypt (Recommended, Trusted) -->
-                                    <label class="p-3 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 cursor-pointer flex items-start gap-2.5 has-[:checked]:border-emerald-400 has-[:checked]:bg-emerald-500/[0.08] transition-all">
-                                        <input type="radio" name="cert_type" value="letsencrypt" id="certTypeLetsEncrypt" class="mt-0.5 text-emerald-500" checked>
-                                        <div>
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="text-xs font-bold text-white block">Let's Encrypt</span>
-                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                            </div>
-                                            <span class="text-[10px] text-emerald-300/80 font-medium block">Доверенный SSL (без ошибок)</span>
-                                            <span class="text-[9px] text-white/40 block mt-0.5">Зелёный замок браузера</span>
-                                        </div>
-                                    </label>
-
-                                    <!-- Option 2: Self-signed -->
-                                    <label class="p-3 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 cursor-pointer flex items-start gap-2.5 has-[:checked]:border-white has-[:checked]:bg-white/[0.08] transition-all">
-                                        <input type="radio" name="cert_type" value="self_signed" id="certTypeSelf" class="mt-0.5 text-white">
-                                        <div>
-                                            <span class="text-xs font-bold text-white block">Самоподписанный</span>
-                                            <span class="text-[10px] text-amber-300/70 block">Встроенный x509 SAN</span>
-                                            <span class="text-[9px] text-white/40 block mt-0.5">Браузер покажет предупреждение</span>
-                                        </div>
-                                    </label>
-
-                                    <!-- Option 3: Custom cert -->
-                                    <label class="p-3 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 cursor-pointer flex items-start gap-2.5 has-[:checked]:border-white has-[:checked]:bg-white/[0.08] transition-all">
-                                        <input type="radio" name="cert_type" value="custom" id="certTypeCustom" class="mt-0.5 text-white">
-                                        <div>
-                                            <span class="text-xs font-bold text-white block">Свой сертификат</span>
-                                            <span class="text-[10px] text-white/40 block">Вставить CRT и KEY</span>
-                                            <span class="text-[9px] text-white/40 block mt-0.5">Cloudflare Origin / Comodo</span>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-
-                            <!-- Custom SSL Fields -->
-                            <div id="customCertContainer" class="hidden space-y-3 p-3.5 rounded-xl bg-black/70 border border-white/10">
-                                <div>
-                                    <label for="customCertInput" class="block text-[11px] font-mono text-white/60 mb-1">
-                                        Сертификат (.crt / .pem / fullchain):
-                                    </label>
-                                    <textarea id="customCertInput" name="custom_cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----..."
-                                        class="w-full px-3 py-2 rounded-lg input-glass text-[11px] font-mono"></textarea>
-                                </div>
-                                <div>
-                                    <label for="customKeyInput" class="block text-[11px] font-mono text-white/60 mb-1">
-                                        Закрытый ключ (.key):
-                                    </label>
-                                    <textarea id="customKeyInput" name="custom_key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----..."
-                                        class="w-full px-3 py-2 rounded-lg input-glass text-[11px] font-mono"></textarea>
-                                </div>
-                            </div>
-
-                            <!-- Info Box -->
-                            <div class="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-white/60 space-y-1.5">
-                                <div class="flex items-start gap-2 text-white/80 font-medium">
-                                    <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-400 mt-0.5"></i>
-                                    <span>Как получить доверенное соединение без предупреждений браузера:</span>
-                                </div>
-                                <p class="pl-6 text-white/50 text-[10px] leading-relaxed">
-                                    1. В DNS вашего домена создайте <b>A-запись</b>, указывающую на публичный IP-адрес этого сервера.<br>
-                                    2. Выберите <b>Let's Encrypt</b> и нажмите <b>«Выпустить Let's Encrypt»</b>.<br>
-                                    3. Система автоматически выпустит доверенный сертификат через порт 80, и браузер будет показывать зелёный замок 🔒 без надписей «Небезопасное соединение».
-                                </p>
-                            </div>
-
-                            <!-- Form Submit Button -->
-                            <div class="pt-2 flex items-center justify-end">
-                                <button type="submit" class="btn-tactile btn-white px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider" id="btnSubmitPanelDomain">
-                                    Сохранить и применить
-                                </button>
-                            </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <p class="hint">Проверяется <code>nginx -t</code>, при ошибке откатывается</p>
+                            <button type="submit" class="btn btn-primary" id="btnSaveStreamSettings">Применить</button>
                         </div>
                     </form>
                 </div>
 
-                <!-- Tab 3: Backups & Telegram -->
-                <div id="paneSettingsBackup" class="tab-pane hidden space-y-5">
-                    <!-- Quick Actions Header -->
-                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-black/60 border border-white/10">
+                <div id="paneSettingsDomain" class="tab-pane hidden">
+                    <form id="formPanelDomain" class="space-y-4">
+                        <label class="row-toggle well">
+                            <span><span class="t1 block">Открывать панель по домену</span><span class="hint">HTTPS на этот домен уходит в панель, остальное — на ноды</span></span>
+                            <input type="checkbox" id="panelDomainEnabled" name="enabled" class="switch">
+                        </label>
+
+                        <div class="grid grid-cols-3 gap-3">
+                            <div class="field col-span-2">
+                                <label for="panelDomainInput">Домен</label>
+                                <input type="text" id="panelDomainInput" name="domain" placeholder="panel.example.com" maxlength="120" class="input mono">
+                            </div>
+                            <div class="field">
+                                <label for="panelPortInput">Порт</label>
+                                <input type="number" id="panelPortInput" name="port" value="443" min="1" max="65535" required class="input mono">
+                            </div>
+                        </div>
+
+                        <div id="panelUrlPreviewCard" class="well flex items-center justify-between gap-3">
+                            <a id="panelPreviewLink" href="#" target="_blank" rel="noopener noreferrer" class="link mono truncate"><span id="panelPreviewUrl">https://…:443</span></a>
+                            <button type="button" id="btnCopyPanelUrl" class="btn btn-ghost btn-sm"><i data-lucide="copy"></i><span>Копировать</span></button>
+                        </div>
+
+                        <div class="field">
+                            <div class="flex items-center justify-between gap-3">
+                                <label>Сертификат</label>
+                                <button type="button" id="btnIssueLetsEncrypt" class="btn btn-secondary btn-sm"><i data-lucide="shield-check"></i><span>Выпустить Let's Encrypt</span></button>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <label class="choice">
+                                    <input type="radio" name="cert_type" value="letsencrypt" id="certTypeLetsEncrypt" checked>
+                                    <span><span class="t1 block">Let's Encrypt</span><span class="hint">Доверенный, продлевается сам</span></span>
+                                </label>
+                                <label class="choice">
+                                    <input type="radio" name="cert_type" value="self_signed" id="certTypeSelf">
+                                    <span><span class="t1 block">Самоподписанный</span><span class="hint">Браузер предупредит</span></span>
+                                </label>
+                                <label class="choice">
+                                    <input type="radio" name="cert_type" value="custom" id="certTypeCustom">
+                                    <span><span class="t1 block">Свой</span><span class="hint">CRT и KEY, например Cloudflare Origin</span></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="customCertContainer" class="hidden space-y-3">
+                            <div class="field">
+                                <label for="customCertInput">Сертификат (fullchain)</label>
+                                <textarea id="customCertInput" name="custom_cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="input mono"></textarea>
+                            </div>
+                            <div class="field">
+                                <label for="customKeyInput">Закрытый ключ</label>
+                                <textarea id="customKeyInput" name="custom_key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----" class="input mono"></textarea>
+                            </div>
+                        </div>
+
+                        <ol class="steps">
+                            <li>Создайте в DNS A-запись домена на IP этого сервера</li>
+                            <li>Выберите Let's Encrypt и нажмите «Выпустить»</li>
+                            <li>Сертификат выпускается через порт 80 и дальше продлевается автоматически</li>
+                        </ol>
+
+                        <div class="flex justify-end">
+                            <button type="submit" class="btn btn-primary" id="btnSubmitPanelDomain">Применить</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div id="paneSettingsBackup" class="tab-pane hidden space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
-                            <button type="button" id="btnCreateBackup" class="btn-tactile btn-white px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm">
-                                <i data-lucide="plus-circle" class="w-4 h-4 text-black"></i>
-                                <span>Создать бекап</span>
-                            </button>
-                            <label class="btn-tactile btn-glass px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer text-white/80 hover:text-white" title="Загрузить архив бекапа с компьютера">
-                                <i data-lucide="upload" class="w-4 h-4"></i>
-                                <span>Импорт с ПК</span>
+                            <button type="button" id="btnCreateBackup" class="btn btn-primary"><i data-lucide="plus"></i><span>Создать бекап</span></button>
+                            <label class="btn btn-secondary" title="Загрузить архив с компьютера">
+                                <i data-lucide="upload"></i><span>Загрузить .zip</span>
                                 <input type="file" id="fileBackupUpload" accept=".zip" class="hidden">
                             </label>
                         </div>
-                        <label class="flex items-center gap-2 text-xs text-white/70 cursor-pointer select-none">
-                            <input type="checkbox" id="chkSendTgOnCreate" class="rounded bg-white/10 border-white/20 text-sky-500 focus:ring-0">
-                            <span>Отправлять в TG при создании</span>
-                        </label>
+                        <label class="check"><input type="checkbox" id="chkSendTgOnCreate"><span>Сразу отправить в Telegram</span></label>
                     </div>
 
-                    <!-- Telegram Bot Settings Card -->
-                    <div class="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3.5">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <div class="w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400">
-                                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                                </div>
-                                <div>
-                                    <h4 class="font-unbounded font-bold text-xs text-white">Интеграция с Telegram</h4>
-                                    <p class="text-[11px] text-white/40">Автоматическая отправка копий в канал или топик супергруппы</p>
-                                </div>
-                            </div>
-                            <span class="text-[10px] font-mono text-white/30">Bot API</span>
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="group-title flush">Архивы <span class="mono t3" id="backupCountBadge">0</span></div>
+                            <button type="button" id="btnRefreshBackups" class="btn btn-ghost btn-sm"><i data-lucide="refresh-cw"></i><span>Обновить</span></button>
                         </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                            <div class="sm:col-span-2">
-                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-white/60 mb-1">
-                                    Токен бота (Bot Token)
-                                </label>
-                                <input type="text" id="tgBotTokenInput" placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
-                                    class="w-full px-3.5 py-2 rounded-xl input-glass text-xs font-mono">
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-white/60 mb-1">
-                                    Chat ID
-                                </label>
-                                <input type="text" id="tgChatIdInput" placeholder="-100123456789 или 12345678"
-                                    class="w-full px-3.5 py-2 rounded-xl input-glass text-xs font-mono">
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-semibold uppercase tracking-wider text-white/60 mb-1">
-                                    Topic ID / Ветка <span class="text-white/30 lowercase">(опционально)</span>
-                                </label>
-                                <input type="text" id="tgTopicIdInput" placeholder="ID темы/топика в супергруппе"
-                                    class="w-full px-3.5 py-2 rounded-xl input-glass text-xs font-mono">
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/5">
-                            <label class="flex items-center gap-2 text-xs text-white/70 cursor-pointer select-none">
-                                <input type="checkbox" id="tgAutoBackupInput" class="rounded bg-white/10 border-white/20 text-sky-500 focus:ring-0">
-                                <span>Авто-отправка каждого нового бекапа в Telegram</span>
-                            </label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" id="btnTestTgSettings" class="btn-tactile btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-sky-300 hover:text-white">
-                                    <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-                                    <span>Проверить связь</span>
-                                </button>
-                                <button type="button" id="btnSaveTgSettings" class="btn-tactile btn-white px-3.5 py-1.5 rounded-xl text-xs font-bold">
-                                    Сохранить
-                                </button>
-                            </div>
-                        </div>
+                        <div id="backupListContainer" class="list max-h-[320px] overflow-y-auto"></div>
+                        <div id="backupEmptyState" class="hidden well text-center t3 text-sm">Архивов пока нет</div>
                     </div>
 
-                    <!-- Backup List Section -->
-                    <div class="space-y-3">
-                        <div class="flex items-center justify-between px-1">
-                            <div class="flex items-center gap-2">
-                                <h4 class="font-unbounded font-bold text-xs uppercase tracking-wider text-white">Список резервных копий</h4>
-                                <span id="backupCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-white/60">0</span>
+                    <div>
+                        <div class="group-title">Telegram</div>
+                        <div class="space-y-3">
+                            <div class="field">
+                                <label for="tgBotTokenInput">Токен бота</label>
+                                <input type="text" id="tgBotTokenInput" placeholder="123456789:ABC…" class="input mono">
                             </div>
-                            <button type="button" id="btnRefreshBackups" class="btn-tactile text-[11px] text-white/40 hover:text-white flex items-center gap-1">
-                                <i data-lucide="refresh-cw" class="w-3 h-3"></i>
-                                <span>Обновить</span>
-                            </button>
-                        </div>
-
-                        <!-- Backups Dynamic Container -->
-                        <div id="backupListContainer" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-                            <!-- Populated via JS -->
-                        </div>
-
-                        <!-- Empty State -->
-                        <div id="backupEmptyState" class="hidden p-8 text-center rounded-2xl bg-black/40 border border-white/5">
-                            <i data-lucide="archive" class="w-8 h-8 text-white/20 mx-auto mb-2"></i>
-                            <div class="text-xs font-bold text-white/60">Резервных копий пока нет</div>
-                            <div class="text-[11px] text-white/40 mt-1">Создайте первую копию кнопкой «Создать бекап» выше</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="field">
+                                    <label for="tgChatIdInput">Chat ID</label>
+                                    <input type="text" id="tgChatIdInput" placeholder="-100123456789" class="input mono">
+                                </div>
+                                <div class="field">
+                                    <label for="tgTopicIdInput">ID топика <span class="t3">необязательно</span></label>
+                                    <input type="text" id="tgTopicIdInput" placeholder="Для супергрупп с темами" class="input mono">
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <label class="check"><input type="checkbox" id="tgAutoBackupInput"><span>Отправлять каждый новый бекап</span></label>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" id="btnTestTgSettings" class="btn btn-secondary btn-sm">Проверить</button>
+                                    <button type="button" id="btnSaveTgSettings" class="btn btn-primary btn-sm">Сохранить</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Tab 4: Nginx Config Viewer -->
-                <div id="paneSettingsNginx" class="tab-pane hidden space-y-4">
-                    <div class="flex items-center justify-between">
-                        <p class="text-xs text-white/50">
-                            Файл: <code class="font-mono text-white">/etc/nginx/nginx.conf</code>
-                        </p>
+                <div id="paneSettingsNginx" class="tab-pane hidden space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="mono t3 text-xs">/etc/nginx/nginx.conf</span>
                         <div class="flex items-center gap-2">
-                            <button type="button" class="btn-tactile btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5" id="btnRefreshConfig">
-                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                                <span>Обновить</span>
-                            </button>
-                            <button type="button" class="btn-tactile btn-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5" id="btnCopyConfig">
-                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                                <span>Копировать</span>
-                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshConfig"><i data-lucide="refresh-cw"></i><span>Обновить</span></button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyConfig"><i data-lucide="copy"></i><span>Копировать</span></button>
                         </div>
                     </div>
-                    <div class="bg-black/90 rounded-2xl border border-white/10 p-4 max-h-[400px] overflow-y-auto">
-                        <pre><code id="configCodeContent" class="font-mono text-xs text-white/90 leading-relaxed">Загрузка...</code></pre>
-                    </div>
+                    <pre class="code"><code id="configCodeContent">Загрузка…</code></pre>
                 </div>
 
+                <div id="paneSettingsTheme" class="tab-pane active space-y-6">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <button type="button" class="theme-card active" data-theme-val="dark">
+                            <span class="theme-swatch" style="--a:#141415;--b:#232325;--c:#4ea8de;--d:#8b8b90"></span>
+                            <span class="t1">Графит</span><span class="hint">Тёмная, по умолчанию</span>
+                        </button>
+                        <button type="button" class="theme-card" data-theme-val="light">
+                            <span class="theme-swatch" style="--a:#fafafa;--b:#e8e8ea;--c:#1f6fb2;--d:#737373"></span>
+                            <span class="t1">Светлая</span><span class="hint">Для дневной работы</span>
+                        </button>
+                        <button type="button" class="theme-card" data-theme-val="red-blue">
+                            <span class="theme-swatch" style="--a:#0b0d14;--b:#1a1e28;--c:#4ea8de;--d:#e5484d"></span>
+                            <span class="t1">Приём и отдача</span><span class="hint">Отдача красным на графиках</span>
+                        </button>
+                    </div>
+
+                    <div class="well flex items-center justify-between gap-4">
+                        <div>
+                            <div class="t1 text-sm">Убрать подпись @faidyy</div>
+                            <div class="hint">Подпись автора на фоне панели</div>
+                        </div>
+                        <button type="button" id="btnSettingsOpenAdFree" class="btn btn-secondary btn-sm">Подробнее</button>
+                    </div>
+                </div>
             </div>
 
-            <!-- Modal Footer -->
-            <div class="px-6 py-4 bg-black/60 border-t border-white/10 flex items-center justify-end">
-                <button type="button" class="btn-tactile btn-glass px-5 py-2 rounded-xl text-xs font-semibold" id="btnCloseSettingsModalBtn">
-                    Закрыть
-                </button>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" id="btnCloseSettingsModalBtn">Закрыть</button>
             </div>
         </div>
     </div>
 
-    <!-- Modal: Ad-Free & VIP Paywall ($200) -->
     <div class="modal-overlay" id="adFreeModal">
-        <div class="modal-box !max-w-md border border-amber-400/35">
-            <!-- Modal Header -->
-            <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-transparent">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
-                        <i data-lucide="crown" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-unbounded font-bold text-sm text-white">Убрать рекламу</h3>
-                        <p class="text-[11px] text-amber-300/80 font-mono">NGINX RELAY VIP PRO</p>
-                    </div>
-                </div>
-                <button class="btn-tactile p-1.5 rounded-xl text-white/50 hover:text-white hover:bg-white/10" id="btnCloseAdFreeModal">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+        <div class="modal-box modal-sm">
+            <div class="modal-head">
+                <h3 class="h3">Убрать подпись @faidyy</h3>
+                <button class="btn btn-ghost btn-icon" id="btnCloseAdFreeModal" title="Закрыть"><i data-lucide="x"></i></button>
             </div>
-
-            <!-- Modal Content -->
-            <div class="p-6 space-y-5">
-                <!-- Price Banner -->
-                <div class="p-4 rounded-2xl bg-black/60 border border-amber-400/25 flex items-center justify-between">
-                    <div>
-                        <span class="text-[11px] uppercase tracking-wider text-white/50 block font-semibold">Тариф навсегда</span>
-                        <span class="font-unbounded font-black text-2xl text-white">$200 <span class="text-xs font-normal text-white/40">/ forever</span></span>
-                    </div>
-                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                        VIP Статус
-                    </span>
-                </div>
-
-                <!-- Features Included -->
-                <div class="space-y-2.5 text-xs text-white/80">
-                    <div class="flex items-center gap-2.5">
-                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                        <span>100% отключение бегущей строки и водяных знаков @faidyy</span>
-                    </div>
-                    <div class="flex items-center gap-2.5">
-                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                        <span>Турбо-режим и неограниченный трафик SNI стримов</span>
-                    </div>
-                    <div class="flex items-center gap-2.5">
-                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                        <span>Пожизненный VIP доступ ко всем будущим обновлениям</span>
-                    </div>
-                </div>
-
-                <!-- Action Button -->
-                <div class="pt-2 space-y-2">
-                    <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener noreferrer" id="btnPayAdFree" class="btn-tactile w-full py-3.5 px-4 rounded-xl font-unbounded font-bold text-xs uppercase tracking-wider bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer">
-                        <i data-lucide="credit-card" class="w-4 h-4 text-black"></i>
-                        <span>Оплатить $200</span>
-                    </a>
-                    <button type="button" class="btn-tactile w-full py-2 text-[11px] text-white/40 hover:text-white/70" id="btnCancelAdFree">
-                        Продолжить с рекламой @faidyy
-                    </button>
-                </div>
+            <div class="modal-body space-y-4">
+                <div class="flex items-baseline gap-2"><span class="stat-value">$200</span><span class="t3 text-sm">один раз</span></div>
+                <p class="t2 text-sm">Подпись автора исчезнет с фона панели</p>
+                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" id="btnPayAdFree" class="btn btn-primary w-full">Написать автору</a>
+                <button type="button" class="btn btn-ghost w-full" id="btnCancelAdFree">Оставить как есть</button>
             </div>
         </div>
     </div>
 
-    <!-- Modal: Node Details & Management (Подробнее) -->
     <div class="modal-overlay" id="nodeDetailsModal">
-        <div class="modal-box !max-w-4xl">
-            
-            <!-- Modal Header with Node Identity -->
-            <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between">
-                <div class="flex items-center gap-3.5">
-                    <div id="detailsFlagBox" class="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0">
-                        <!-- Flag rendered dynamically -->
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2.5">
-                            <h3 class="font-unbounded font-bold text-base text-white tracking-tight" id="detailsNodeTitle">Загрузка...</h3>
-                            <span class="badge-status online" id="detailsStatusBadge">
-                                <span class="pulse-dot"></span>
-                                <span id="detailsStatusText">Работает</span>
-                            </span>
+        <div class="modal-box modal-xl">
+            <div class="modal-head">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="detailsFlagBox" class="flag-box"></div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-3">
+                            <h3 class="h3 truncate" id="detailsNodeTitle">Загрузка…</h3>
+                            <span class="badge-status online" id="detailsStatusBadge"><span class="led"></span><span id="detailsStatusText">В сети</span></span>
                         </div>
-                        <div class="text-xs font-mono text-white/50 mt-0.5 flex items-center gap-2">
-                            <span id="detailsDomainText">...</span>
-                            <span>•</span>
-                            <span id="detailsUpstreamText">...</span>
-                            <span>•</span>
-                            <span id="detailsPingText" class="font-bold">...</span>
+                        <div class="route mono">
+                            <span id="detailsDomainText">…</span><i class="arrow"></i><span id="detailsUpstreamText">…</span><span class="t3">·</span><span id="detailsPingText">…</span>
                         </div>
                     </div>
                 </div>
-                <button class="btn-tactile p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10" id="btnCloseDetailsModal">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+                <button class="btn btn-ghost btn-icon" id="btnCloseDetailsModal" title="Закрыть"><i data-lucide="x"></i></button>
             </div>
 
-            <!-- Tab Switcher Navigation -->
-            <div class="px-6 pt-3 border-b border-white/10 flex items-center gap-2 bg-black/40">
-                <button id="tabAnalyticsBtn" class="tab-nav-btn active flex items-center gap-2 px-4 py-2.5 text-xs font-bold font-unbounded">
-                    <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
-                    <span>Аналитика и сессии</span>
-                </button>
-                <button id="tabSettingsBtn" class="tab-nav-btn flex items-center gap-2 px-4 py-2.5 text-xs font-bold font-unbounded">
-                    <i data-lucide="settings" class="w-4 h-4"></i>
-                    <span>Настройки ноды</span>
-                </button>
+            <div class="tabs">
+                <button id="tabAnalyticsBtn" class="tab-nav-btn active">Статистика</button>
+                <button id="tabSettingsBtn" class="tab-nav-btn">Параметры</button>
             </div>
 
-            <!-- Tab 1: Analytics & Session Telemetry -->
-            <div id="tabAnalyticsPane" class="tab-pane active p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-                
-                <!-- 6 Metric Quick Summary Cards -->
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Всего сессий</div>
-                        <div class="font-unbounded font-bold text-lg text-white" id="detTotalSessions">0</div>
+            <div id="tabAnalyticsPane" class="tab-pane active modal-body modal-scroll space-y-4">
+                <div class="card-plain p-5">
+                    <div class="chart-head">
+                        <span class="card-title">Поток через ноду</span>
+                        <span class="legend">
+                            <span><i class="sw sw-rx"></i>приём <b class="mono" id="detCurrentRx">0 B/s</b></span>
+                            <span><i class="sw sw-tx"></i>отдача <b class="mono" id="detCurrentTx">0 B/s</b></span>
+                        </span>
                     </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Средняя сессия</div>
-                        <div class="font-unbounded font-bold text-lg text-white" id="detAvgSession">0s</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-sky-300/70 mb-1">Пик RX</div>
-                        <div class="font-unbounded font-bold text-lg text-sky-400" id="detPeakRx">0 B/s</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/50 mb-1">Пик TX</div>
-                        <div class="font-unbounded font-bold text-lg text-zinc-200" id="detPeakTx">0 B/s</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Принято (RX)</div>
-                        <div class="font-mono font-bold text-sm text-sky-300" id="detTotalRx">0 B</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Передано (TX)</div>
-                        <div class="font-mono font-bold text-sm text-zinc-200" id="detTotalTx">0 B</div>
-                    </div>
+                    <div class="chart chart-md"><canvas id="detailedChartCanvas"></canvas></div>
                 </div>
 
-                <!-- Reliability & audience -->
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Аптайм</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detUptime">—</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Пинг min/avg/max</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detPingStats">—</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Уникальных IP</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detUniqueClients">—</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Ошибки сессий</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detErrors">—</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Всего трафика</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detTotalTraffic">—</div>
-                    </div>
-                    <div class="p-3.5 rounded-2xl bg-black/60 border border-white/10">
-                        <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-1">Последняя сессия</div>
-                        <div class="font-mono font-bold text-sm text-white" id="detLastSession">—</div>
-                    </div>
-                </div>
-                <div class="p-4 rounded-2xl bg-black/60 border border-white/10">
-                    <div class="text-[10px] uppercase font-bold tracking-wider text-white/40 mb-2">Топ клиентов по трафику</div>
-                    <div id="detTopClients" class="space-y-1.5 text-xs font-mono"></div>
+                <div class="mini-grid">
+                    <div class="mini"><div class="stat-label">Сессий</div><div class="mini-value" id="detTotalSessions">0</div></div>
+                    <div class="mini"><div class="stat-label">Средняя сессия</div><div class="mini-value" id="detAvgSession">0s</div></div>
+                    <div class="mini"><div class="stat-label">Пик приёма</div><div class="mini-value" id="detPeakRx">0 B/s</div></div>
+                    <div class="mini"><div class="stat-label">Пик отдачи</div><div class="mini-value" id="detPeakTx">0 B/s</div></div>
+                    <div class="mini"><div class="stat-label">Принято</div><div class="mini-value" id="detTotalRx">0 B</div></div>
+                    <div class="mini"><div class="stat-label">Отдано</div><div class="mini-value" id="detTotalTx">0 B</div></div>
+                    <div class="mini"><div class="stat-label">Доступность</div><div class="mini-value" id="detUptime">—</div></div>
+                    <div class="mini"><div class="stat-label">Пинг min / avg / max</div><div class="mini-value" id="detPingStats">—</div></div>
+                    <div class="mini"><div class="stat-label">Уникальных IP</div><div class="mini-value" id="detUniqueClients">—</div></div>
+                    <div class="mini"><div class="stat-label">Ошибки сессий</div><div class="mini-value" id="detErrors">—</div></div>
+                    <div class="mini"><div class="stat-label">Всего трафика</div><div class="mini-value" id="detTotalTraffic">—</div></div>
+                    <div class="mini"><div class="stat-label">Последняя сессия</div><div class="mini-value" id="detLastSession">—</div></div>
                 </div>
 
-                <!-- Large Live Bandwidth Canvas Chart -->
-                <div class="p-5 rounded-2xl bg-black/60 border border-white/10">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <i data-lucide="activity" class="w-4 h-4 text-white/60"></i>
-                            <span class="font-unbounded text-xs font-bold text-white uppercase tracking-wider">График пропускной способности</span>
-                        </div>
-                        <div class="flex items-center gap-4 text-xs font-mono">
-                            <span class="flex items-center gap-1.5 text-sky-400">
-                                <span class="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block"></span>
-                                <span>RX Входящий: <strong id="detCurrentRx">0 B/s</strong></span>
-                            </span>
-                            <span class="flex items-center gap-1.5 text-zinc-300">
-                                <span class="w-2.5 h-2.5 rounded-sm bg-zinc-400 inline-block"></span>
-                                <span>TX Исходящий: <strong id="detCurrentTx">0 B/s</strong></span>
-                            </span>
+                <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                    <div class="card-plain p-5 lg:col-span-2">
+                        <div class="card-title mb-3">Клиенты по трафику</div>
+                        <div id="detTopClients" class="space-y-2 text-xs mono"></div>
+                    </div>
+                    <div class="card-plain p-5 lg:col-span-3">
+                        <div class="card-title mb-3">Последние сессии</div>
+                        <div class="overflow-x-auto max-h-64 overflow-y-auto">
+                            <table class="table session-table">
+                                <thead><tr><th>Время</th><th>Клиент</th><th>Статус</th><th class="r">Отдано</th><th class="r">Принято</th><th class="r">Длит.</th></tr></thead>
+                                <tbody id="detRecentSessionsBody">
+                                    <tr><td colspan="6" class="t3 text-center">Сессий пока не было</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
-                    <div class="detailed-chart-box">
-                        <canvas id="detailedChartCanvas"></canvas>
-                    </div>
                 </div>
-
-                <!-- Recent Stream Sessions from Nginx Access Log -->
-                <div class="p-5 rounded-2xl bg-black/60 border border-white/10">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <i data-lucide="list" class="w-4 h-4 text-white/60"></i>
-                            <span class="font-unbounded text-xs font-bold text-white uppercase tracking-wider">Журнал последних сессий (Nginx Stream)</span>
-                        </div>
-                        <span class="text-[11px] font-mono text-white/40">Логируются в реальном времени</span>
-                    </div>
-
-                    <div class="overflow-x-auto max-h-60 overflow-y-auto rounded-xl border border-white/[0.08]">
-                        <table class="w-full text-left font-mono text-xs session-table">
-                            <thead class="bg-white/[0.04] text-white/50 text-[10px] uppercase tracking-wider border-b border-white/[0.08]">
-                                <tr>
-                                    <th class="py-2.5 px-3">Время</th>
-                                    <th class="py-2.5 px-3">IP Клиента</th>
-                                    <th class="py-2.5 px-3">Статус</th>
-                                    <th class="py-2.5 px-3">Передано (TX)</th>
-                                    <th class="py-2.5 px-3">Принято (RX)</th>
-                                    <th class="py-2.5 px-3 text-right">Длительность</th>
-                                </tr>
-                            </thead>
-                            <tbody id="detRecentSessionsBody" class="divide-y divide-white/[0.06] text-white/80">
-                                <tr>
-                                    <td colspan="6" class="py-6 text-center text-white/40">
-                                        Подключений пока не зафиксировано
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
             </div>
 
-            <!-- Tab 2: Edit Node Settings -->
-            <div id="tabSettingsPane" class="tab-pane hidden p-6 max-h-[75vh] overflow-y-auto">
+            <div id="tabSettingsPane" class="tab-pane hidden modal-body modal-scroll">
                 <form id="formEditNode">
                     <input type="hidden" id="editNodeId" name="node_id">
-                    
                     <div class="space-y-4">
-                        <!-- Location Name -->
-                        <div>
-                            <label for="editNodeName" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                Название локации
-                            </label>
-                            <input type="text" id="editNodeName" name="name" required maxlength="60"
-                                class="w-full px-4 py-2.5 rounded-xl input-glass text-sm">
+                    <div class="field">
+                        <label for="editNodeName">Название</label>
+                        <input type="text" id="editNodeName" name="name" required maxlength="60" class="input">
+                    </div>
+                    <div class="field">
+                        <label for="editNodeDomain">SNI-домен</label>
+                        <input type="text" id="editNodeDomain" name="domain" required maxlength="120" class="input mono">
+                        <p class="hint">Имя из TLS ClientHello, по нему nginx выбирает ноду</p>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="field col-span-2">
+                            <label for="editNodeUpstream">Хост назначения</label>
+                            <input type="text" id="editNodeUpstream" name="upstream_host" class="input mono">
                         </div>
-
-                        <!-- SNI Domain -->
-                        <div>
-                            <label for="editNodeDomain" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                Домен (SNI host)
-                            </label>
-                            <input type="text" id="editNodeDomain" name="domain" required maxlength="120"
-                                class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                            <span class="text-[11px] text-white/40 mt-1 block">Доменное имя TLS ClientHello, по которому Nginx перенаправляет трафик</span>
-                        </div>
-
-                        <!-- Target Host & Port -->
-                        <div class="grid grid-cols-3 gap-3">
-                            <div class="col-span-2">
-                                <label for="editNodeUpstream" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                    Целевой хост / IP
-                                </label>
-                                <input type="text" id="editNodeUpstream" name="upstream_host"
-                                    class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                            </div>
-                            <div>
-                                <label for="editNodePort" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                    Порт
-                                </label>
-                                <input type="number" id="editNodePort" name="port" min="1" max="65535" required
-                                    class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono">
-                            </div>
-                        </div>
-
-                        <!-- Country Flag & Indicator -->
-                        <div>
-                            <label for="editNodeCountry" class="block text-xs font-semibold uppercase tracking-wider text-white/60 mb-1.5">
-                                Флаг страны / Локация
-                            </label>
-                            <div class="flex items-center gap-3 mb-2.5">
-                                <div id="editFlagPreviewBox" class="w-12 h-10 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0">
-                                    <!-- Dynamic flag preview -->
-                                </div>
-                                <input type="text" id="editNodeCountry" name="country_code" maxlength="10"
-                                    class="w-full px-4 py-2.5 rounded-xl input-glass text-sm font-mono uppercase">
-                            </div>
-                            
-                            <!-- Interactive Quick Flags -->
-                            <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl bg-black/60 border border-white/10">
-                                <span class="flag-chip edit-flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="18" height="12" class="rounded-[2px]"> NL</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="DE"><img src="https://flagcdn.com/w40/de.png" width="18" height="12" class="rounded-[2px]"> DE</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="FI"><img src="https://flagcdn.com/w40/fi.png" width="18" height="12" class="rounded-[2px]"> FI</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="SG"><img src="https://flagcdn.com/w40/sg.png" width="18" height="12" class="rounded-[2px]"> SG</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="US"><img src="https://flagcdn.com/w40/us.png" width="18" height="12" class="rounded-[2px]"> US</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="GB"><img src="https://flagcdn.com/w40/gb.png" width="18" height="12" class="rounded-[2px]"> GB</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="JP"><img src="https://flagcdn.com/w40/jp.png" width="18" height="12" class="rounded-[2px]"> JP</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="FR"><img src="https://flagcdn.com/w40/fr.png" width="18" height="12" class="rounded-[2px]"> FR</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="SE"><img src="https://flagcdn.com/w40/se.png" width="18" height="12" class="rounded-[2px]"> SE</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="PL"><img src="https://flagcdn.com/w40/pl.png" width="18" height="12" class="rounded-[2px]"> PL</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="TR"><img src="https://flagcdn.com/w40/tr.png" width="18" height="12" class="rounded-[2px]"> TR</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="CH"><img src="https://flagcdn.com/w40/ch.png" width="18" height="12" class="rounded-[2px]"> CH</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="CA"><img src="https://flagcdn.com/w40/ca.png" width="18" height="12" class="rounded-[2px]"> CA</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="AU"><img src="https://flagcdn.com/w40/au.png" width="18" height="12" class="rounded-[2px]"> AU</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="HK"><img src="https://flagcdn.com/w40/hk.png" width="18" height="12" class="rounded-[2px]"> HK</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="KZ"><img src="https://flagcdn.com/w40/kz.png" width="18" height="12" class="rounded-[2px]"> KZ</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="AE"><img src="https://flagcdn.com/w40/ae.png" width="18" height="12" class="rounded-[2px]"> AE</span>
-                                <span class="flag-chip edit-flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="18" height="12" class="rounded-[2px]"> IS</span>
-                            </div>
-                        </div>
-
-                        <!-- Safety Note -->
-                        <div class="p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-white/60 flex items-start gap-2">
-                            <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-400 mt-0.5"></i>
-                            <span>При сохранении будет выполнена валидация <code class="font-mono text-white">nginx -t</code>. В случае некорректной конфигурации данные автоматически откатятся назад.</span>
+                        <div class="field">
+                            <label for="editNodePort">Порт</label>
+                            <input type="number" id="editNodePort" name="port" min="1" max="65535" required class="input mono">
                         </div>
                     </div>
-
-                    <!-- Submit Footer -->
-                    <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-end gap-3">
-                        <button type="button" class="btn-tactile btn-glass px-4 py-2 rounded-xl text-xs font-semibold" id="btnCancelEdit">
-                            Отмена
-                        </button>
-                        <button type="submit" class="btn-tactile btn-white px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider" id="btnSubmitEditNode">
-                            Сохранить изменения
-                        </button>
+                    <div class="field">
+                        <label for="editNodeCountry">Страна</label>
+                        <div class="flex items-center gap-2">
+                            <div id="editFlagPreviewBox" class="flag-box"></div>
+                            <input type="text" id="editNodeCountry" name="country_code" maxlength="10" class="input mono uppercase">
+                        </div>
+                        <div class="flag-grid">
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="16" height="11" alt="">NL</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="DE"><img src="https://flagcdn.com/w40/de.png" width="16" height="11" alt="">DE</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="FI"><img src="https://flagcdn.com/w40/fi.png" width="16" height="11" alt="">FI</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="SG"><img src="https://flagcdn.com/w40/sg.png" width="16" height="11" alt="">SG</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="US"><img src="https://flagcdn.com/w40/us.png" width="16" height="11" alt="">US</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="GB"><img src="https://flagcdn.com/w40/gb.png" width="16" height="11" alt="">GB</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="JP"><img src="https://flagcdn.com/w40/jp.png" width="16" height="11" alt="">JP</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="FR"><img src="https://flagcdn.com/w40/fr.png" width="16" height="11" alt="">FR</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="SE"><img src="https://flagcdn.com/w40/se.png" width="16" height="11" alt="">SE</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="PL"><img src="https://flagcdn.com/w40/pl.png" width="16" height="11" alt="">PL</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="TR"><img src="https://flagcdn.com/w40/tr.png" width="16" height="11" alt="">TR</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="CH"><img src="https://flagcdn.com/w40/ch.png" width="16" height="11" alt="">CH</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="CA"><img src="https://flagcdn.com/w40/ca.png" width="16" height="11" alt="">CA</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="AU"><img src="https://flagcdn.com/w40/au.png" width="16" height="11" alt="">AU</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="HK"><img src="https://flagcdn.com/w40/hk.png" width="16" height="11" alt="">HK</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="KZ"><img src="https://flagcdn.com/w40/kz.png" width="16" height="11" alt="">KZ</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="AE"><img src="https://flagcdn.com/w40/ae.png" width="16" height="11" alt="">AE</button>
+                            <button type="button" class="flag-chip edit-flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="16" height="11" alt="">IS</button>
+                        </div>
+                    </div>
+                    <p class="note"><i data-lucide="info"></i><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 mt-6">
+                        <button type="button" class="btn btn-secondary" id="btnCancelEdit">Отмена</button>
+                        <button type="submit" class="btn btn-primary" id="btnSubmitEditNode">Сохранить</button>
                     </div>
                 </form>
             </div>
-
         </div>
     </div>
 
-    <!-- Floating Toast Container -->
-    <div class="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5 pointer-events-none" id="toastContainer"></div>
+    <div class="toasts" id="toastContainer"></div>
 
     <script src="/static/js/app.js?v={{ asset_version }}"></script>
 </body>

@@ -20,7 +20,7 @@ from app.config import (
     PANEL_KEY_PATH,
     APP_PORT
 )
-from app.database import get_enabled_nodes, get_panel_settings
+from app.database import get_enabled_nodes, get_panel_settings, get_stream_settings, STREAM_DEFAULTS
 
 from app.ssl_manager import generate_enhanced_self_signed_cert, ACME_WEBROOT_DIR
 
@@ -74,12 +74,15 @@ def ensure_panel_ssl_cert(panel_settings: Dict[str, Any]) -> Tuple[str, str]:
 
 def generate_nginx_config(
     nodes: List[Dict[str, Any]],
-    panel_settings: Optional[Dict[str, Any]] = None
+    panel_settings: Optional[Dict[str, Any]] = None,
+    stream: Optional[Dict[str, Any]] = None
 ) -> str:
     """
     Generates Nginx configuration for stream SNI relay and optional panel domain.
     Default has 0 servers. Only enabled servers are added.
     """
+    st = {**STREAM_DEFAULTS, **(stream or {})}
+    pp = " proxy_protocol" if st["proxy_protocol"] else ""
     map_lines = []
     upstream_blocks = []
 
@@ -136,7 +139,7 @@ http {{
 
     # Internal SSL Terminator for Panel Domain
     server {{
-        listen 127.0.0.1:8443 ssl default_server;
+        listen 127.0.0.1:8443 ssl default_server{pp};
         server_name {panel_domain} _;
 
         ssl_certificate {cert_file};
@@ -149,7 +152,7 @@ http {{
         location / {{
             proxy_pass http://127.0.0.1:{APP_PORT};
             proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Real-IP {"$proxy_protocol_addr" if pp else "$remote_addr"};
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto https;
             proxy_buffering off;
@@ -189,32 +192,56 @@ http {{
     log_dir = NGINX_LOG_PATH.parent
     log_path_str = str(NGINX_LOG_PATH).replace("\\", "/")
 
+    default_backend = "reject_backend"
+    fallback_block = ""
+    if st["default_action"] == "upstream" and st["default_upstream"]:
+        default_backend = "fallback_backend"
+        fallback_block = f"""
+    upstream fallback_backend {{
+        server {st['default_upstream']};
+    }}
+"""
+
+    log_line = f"access_log {log_path_str} sni_stream;" if st["access_log"] else "access_log off;"
+    limit_zone = "limit_conn_zone $binary_remote_addr zone=perip:10m;\n    " if st["limit_conn"] else ""
+    server_extra = ""
+    if st["limit_conn"]:
+        server_extra += f"        limit_conn perip {st['limit_conn']};\n"
+    if st["proxy_protocol"]:
+        server_extra += "        proxy_protocol on;\n"
+    listen_opts = " reuseport" if st["reuseport"] else ""
+    if st["so_keepalive"]:
+        listen_opts += " so_keepalive=on"
+
     config = f"""include /etc/nginx/modules-enabled/*.conf;
 
 worker_processes auto;
+worker_rlimit_nofile {st['worker_connections'] * 2};
 
 events {{
-    worker_connections 4096;
+    worker_connections {st['worker_connections']};
 }}
 {http_block}
 stream {{
     log_format sni_stream '$ssl_preread_server_name $status $bytes_sent $bytes_received $session_time $remote_addr [$time_local]';
-    access_log {log_path_str} sni_stream;
+    {log_line}
+    {limit_zone}tcp_nodelay {"on" if st["tcp_nodelay"] else "off"};
 
     map $ssl_preread_server_name $backend {{
 {map_content}
-        default reject_backend;
+        default {default_backend};
     }}
-{upstreams_content}
+{upstreams_content}{fallback_block}
     upstream reject_backend {{
         server 127.0.0.1:1;
     }}
 
     server {{
-        listen 443;
-        proxy_connect_timeout 10s;
-        proxy_timeout 1h;
-
+        listen {st['listen_port']}{listen_opts};
+        proxy_connect_timeout {st['proxy_connect_timeout']}s;
+        proxy_timeout {st['proxy_timeout']}s;
+        preread_timeout {st['preread_timeout']}s;
+{server_extra}
         ssl_preread on;
         proxy_pass $backend;
     }}
@@ -292,7 +319,7 @@ async def apply_nginx_config() -> Tuple[bool, str]:
     async with nginx_lock:
         nodes = await get_enabled_nodes()
         panel_settings = await get_panel_settings()
-        new_config_text = generate_nginx_config(nodes, panel_settings)
+        new_config_text = generate_nginx_config(nodes, panel_settings, await get_stream_settings())
 
         # Dev / fallback mode if nginx is not available on this host
         if not IS_NGINX_AVAILABLE:

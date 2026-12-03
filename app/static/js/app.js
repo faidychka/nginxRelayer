@@ -1,6 +1,5 @@
 // ==============================================================================
-// NGINX STREAM RELAY - FRONTEND ENGINE
-// Dark OLED Liquid Glassmorphism with Semantic Accents
+// Nginx Relay — panel frontend
 // ==============================================================================
 
 // Helper: Extract 2-letter country code from text or Unicode flag emoji
@@ -25,22 +24,13 @@ function getCountryCode(input) {
 
 // Helper: Render flag graphic (high-res SVG/PNG) or fallback to emoji
 function renderFlagHtml(countryCodeOrEmoji, size = 'normal') {
-    if (!countryCodeOrEmoji) {
-        return '<span class="emoji-flag text-2xl select-none">🌐</span>';
-    }
-    const code = getCountryCode(countryCodeOrEmoji);
+    const code = getCountryCode(countryCodeOrEmoji || '');
     if (code) {
-        const width = size === 'large' ? 32 : 26;
-        const height = size === 'large' ? 22 : 18;
-        return `<img src="https://flagcdn.com/w80/${code}.png" 
-                     srcset="https://flagcdn.com/w160/${code}.png 2x" 
-                     width="${width}" 
-                     height="${height}" 
-                     alt="${code.toUpperCase()}" 
-                     class="flag-img rounded-[4px] shadow-sm inline-block object-cover border border-white/20 select-none pointer-events-none" 
-                     onerror="this.outerHTML='<span class=\\'emoji-flag text-xl\\'>${escapeHtml(countryCodeOrEmoji)}</span>'">`;
+        const w = size === 'large' ? 24 : 22, h = size === 'large' ? 16 : 15;
+        return `<img src="https://flagcdn.com/w80/${code}.png" srcset="https://flagcdn.com/w160/${code}.png 2x" width="${w}" height="${h}" alt="${code.toUpperCase()}" class="flag-img" onerror="this.replaceWith(document.createTextNode('${code.toUpperCase()}'))">`;
     }
-    return `<span class="emoji-flag text-2xl select-none leading-none">${escapeHtml(countryCodeOrEmoji)}</span>`;
+    const label = escapeHtml((countryCodeOrEmoji || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase());
+    return label ? `<span class="mono t3" style="font-size:11px">${label}</span>` : '<i data-lucide="globe"></i>';
 }
 
 // Helper: Format bytes to human readable string (KB, MB, GB, TB)
@@ -64,195 +54,41 @@ function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
     if (!container) return;
     const toast = document.createElement('div');
-    toast.className = 'toast-pill pointer-events-auto';
-
-    const icon = type === 'success' 
-        ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span>' 
-        : '<span class="w-2 h-2 rounded-full bg-red-400"></span>';
-
-    toast.innerHTML = `
-        ${icon}
-        <span class="text-xs font-medium text-white">${escapeHtml(message)}</span>
-    `;
+    toast.className = 'toast-pill';
+    toast.innerHTML = `<span class="led ${type === 'success' ? 'led-on' : 'led-off'}"></span><span>${escapeHtml(String(message).replace(/!+$/, ''))}</span>`;
     container.appendChild(toast);
-
     setTimeout(() => {
         toast.style.opacity = '0';
         toast.style.transform = 'translateY(8px)';
-        toast.style.transition = 'all 0.2s ease-out';
         setTimeout(() => toast.remove(), 200);
     }, 3500);
 }
 
-// Helper: Get theme colors for canvas charts
+// Chart colors come from the active theme's CSS variables
 function getThemeColors() {
-    const theme = document.documentElement.getAttribute('data-theme') || 'dark';
-    if (theme === 'light') {
-        return {
-            rx: '#0284c7',        // sky-600 (clean crisp blue on white)
-            tx: '#475569',        // slate-600 (clean charcoal on white)
-            rxFill: 'rgba(2, 132, 199, 0.12)',
-            gridLine: 'rgba(0, 0, 0, 0.08)',
-            text: 'rgba(0, 0, 0, 0.45)',
-        };
-    } else if (theme === 'red-blue') {
-        return {
-            rx: '#38bdf8',        // electric sky blue (RX/download)
-            tx: '#ef4444',        // crimson red (TX/upload)
-            rxFill: 'rgba(56, 189, 248, 0.18)',
-            gridLine: 'rgba(56, 189, 248, 0.12)',
-            text: 'rgba(255, 255, 255, 0.35)',
-        };
-    } else {
-        // default: 'dark' OLED monochrome
-        return {
-            rx: '#38bdf8',        // sky-400
-            tx: '#cbd5e1',        // slate-300
-            rxFill: 'rgba(56, 189, 248, 0.16)',
-            gridLine: 'rgba(255, 255, 255, 0.07)',
-            text: 'rgba(255, 255, 255, 0.3)',
-        };
-    }
+    const cs = getComputedStyle(document.documentElement);
+    const v = name => cs.getPropertyValue(name).trim();
+    return {
+        rx: v('--rx'), tx: v('--tx'), rxFill: v('--rx-fill'),
+        gridLine: v('--hair'), text: v('--t3'),
+        ok: v('--ok'), warn: v('--warn'), bad: v('--bad'),
+        mono: v('--mono') || 'monospace',
+    };
 }
 
-// Clean Sharp Sparkline Canvas Drawer (No blurry neon glow)
 function drawSparkline(canvas, history) {
-    if (!canvas || !history || history.length < 2) return;
-    const ctx = canvas.getContext('2d');
-    const ratio = window.devicePixelRatio || 1;
-    const width = canvas.width = canvas.offsetWidth * ratio || canvas.offsetWidth;
-    const height = canvas.height = canvas.offsetHeight * ratio || canvas.offsetHeight;
-
-    ctx.clearRect(0, 0, width, height);
-
-    let maxVal = 1024; // baseline 1 KB/s minimum scale
-    for (const pt of history) {
-        if (pt.rx > maxVal) maxVal = pt.rx;
-        if (pt.tx > maxVal) maxVal = pt.tx;
-    }
-
-    const padding = 5 * ratio;
-    const plotHeight = height - padding * 2;
-    const step = width / (history.length - 1);
-    const colors = getThemeColors();
-
-    // 1. Draw RX Line
-    ctx.beginPath();
-    ctx.strokeStyle = colors.rx;
-    ctx.lineWidth = 1.6 * ratio;
-    history.forEach((pt, i) => {
-        const x = i * step;
-        const y = height - padding - (pt.rx / maxVal) * plotHeight;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-
-    // 2. Draw TX Line
-    ctx.beginPath();
-    ctx.strokeStyle = colors.tx;
-    ctx.lineWidth = 1.4 * ratio;
-    history.forEach((pt, i) => {
-        const x = i * step;
-        const y = height - padding - (pt.tx / maxVal) * plotHeight;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+    drawSeriesChart(canvas, history, [
+        { key: 'rx', color: getThemeColors().rx, fill: getThemeColors().rxFill },
+        { key: 'tx', color: getThemeColors().tx },
+    ], { floor: 1024, grid: false, lineWidth: 1.25 });
 }
 
-// Large Detailed Bandwidth Canvas Chart
 function drawDetailedChart(canvas, history) {
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const ratio = window.devicePixelRatio || 1;
-    const width = canvas.width = canvas.offsetWidth * ratio || 600;
-    const height = canvas.height = canvas.offsetHeight * ratio || 190;
-
-    ctx.clearRect(0, 0, width, height);
-
-    if (!history || history.length < 2) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.font = `${12 * ratio}px monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillText('Ожидание накопления телеметрии...', width / 2, height / 2);
-        return;
-    }
-
-    let maxVal = 2048; // minimum 2 KB/s scale
-    for (const pt of history) {
-        if (pt.rx > maxVal) maxVal = pt.rx;
-        if (pt.tx > maxVal) maxVal = pt.tx;
-    }
-    maxVal = maxVal * 1.15; // Give 15% headroom
-
-    const padLeft = 14 * ratio;
-    const padRight = 14 * ratio;
-    const padTop = 18 * ratio;
-    const padBottom = 20 * ratio;
-    const plotWidth = width - padLeft - padRight;
-    const plotHeight = height - padTop - padBottom;
-    const colors = getThemeColors();
-
-    // Draw clean horizontal grid lines with rate markers
-    ctx.strokeStyle = colors.gridLine;
-    ctx.lineWidth = 1 * ratio;
-    const gridLevels = [0.25, 0.5, 0.75, 1.0];
-    gridLevels.forEach(lvl => {
-        const y = padTop + plotHeight * (1 - lvl);
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(width - padRight, y);
-        ctx.stroke();
-
-        ctx.fillStyle = colors.text;
-        ctx.font = `${9 * ratio}px monospace`;
-        ctx.textAlign = 'left';
-        ctx.fillText(formatSpeed(maxVal * lvl), padLeft + 4 * ratio, y - 4 * ratio);
-    });
-
-    const step = plotWidth / (history.length - 1);
-
-    // 1. Draw RX Area + Line
-    const rxGrad = ctx.createLinearGradient(0, padTop, 0, height - padBottom);
-    rxGrad.addColorStop(0, colors.rxFill);
-    rxGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
-
-    ctx.beginPath();
-    history.forEach((pt, i) => {
-        const x = padLeft + i * step;
-        const y = padTop + (1 - (pt.rx / maxVal)) * plotHeight;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.lineTo(padLeft + (history.length - 1) * step, height - padBottom);
-    ctx.lineTo(padLeft, height - padBottom);
-    ctx.closePath();
-    ctx.fillStyle = rxGrad;
-    ctx.fill();
-
-    ctx.beginPath();
-    history.forEach((pt, i) => {
-        const x = padLeft + i * step;
-        const y = padTop + (1 - (pt.rx / maxVal)) * plotHeight;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = colors.rx;
-    ctx.lineWidth = 2 * ratio;
-    ctx.stroke();
-
-    // 2. Draw TX Line
-    ctx.beginPath();
-    history.forEach((pt, i) => {
-        const x = padLeft + i * step;
-        const y = padTop + (1 - (pt.tx / maxVal)) * plotHeight;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = colors.tx;
-    ctx.lineWidth = 1.8 * ratio;
-    ctx.stroke();
+    const c = getThemeColors();
+    drawSeriesChart(canvas, history, [
+        { key: 'rx', color: c.rx, fill: c.rxFill },
+        { key: 'tx', color: c.tx },
+    ], { floor: 2048, fmt: formatSpeed, empty: 'Данные появятся после первых сессий' });
 }
 
 let isSubmitting = false;
@@ -268,7 +104,7 @@ function renderSummary(summary) {
     const txElem = document.getElementById('statTotalTx');
 
     if (totalElem) totalElem.textContent = summary.total_nodes;
-    if (breakdownElem) breakdownElem.textContent = `${summary.online_nodes} активных / ${summary.disabled_nodes} отключено`;
+    if (breakdownElem) breakdownElem.textContent = `${summary.total_nodes - summary.disabled_nodes} активных, ${summary.disabled_nodes} отключено`;
     if (onlineElem) onlineElem.textContent = summary.online_nodes;
     if (rxElem) rxElem.textContent = formatSpeed(summary.total_rx_speed);
     if (txElem) txElem.textContent = formatSpeed(summary.total_tx_speed);
@@ -289,99 +125,40 @@ function renderNodes(nodes) {
     if (emptyState) emptyState.style.display = 'none';
 
     container.innerHTML = nodes.map(node => {
-        let statusBadgeClass = 'online';
-        let statusLabel = 'Работает';
-
-        if (!node.enabled || node.status === 'disabled') {
-            statusBadgeClass = 'disabled';
-            statusLabel = 'Отключён';
-        } else if (node.status === 'offline') {
-            statusBadgeClass = 'offline';
-            statusLabel = 'Недоступен';
-        }
-
-        const pingDisplay = (node.ping_ms !== null && node.status === 'online')
-            ? `${node.ping_ms} ms`
-            : '—';
-
-        const pingColor = (node.ping_ms && node.ping_ms < 60) ? 'text-emerald-400' :
-                          (node.ping_ms && node.ping_ms < 150) ? 'text-amber-400' : 
-                          (node.ping_ms && node.ping_ms >= 150) ? 'text-red-400' : 'text-white/40';
-
-        const toggleBtnLabel = node.enabled ? 'Отключить' : 'Включить';
-        const toggleBtnClass = node.enabled ? 'btn-glass text-white/80' : 'btn-white text-black';
+        let statusClass = 'online', statusLabel = 'В сети';
+        if (!node.enabled || node.status === 'disabled') { statusClass = 'disabled'; statusLabel = 'Отключена'; }
+        else if (node.status === 'offline') { statusClass = 'offline'; statusLabel = 'Не отвечает'; }
+        const ping = (node.ping_ms !== null && node.status === 'online') ? `${node.ping_ms} ms` : '—';
 
         return `
-        <div class="glass-panel p-5 sm:p-6 flex flex-col justify-between ${!node.enabled ? 'opacity-65' : ''}" data-id="${node.id}">
-            <div>
-                <!-- Card Header -->
-                <div class="flex items-start justify-between gap-3 mb-4">
-                    <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center shrink-0 shadow-sm">
-                            ${renderFlagHtml(node.country_code)}
-                        </div>
-                        <div>
-                            <h3 class="font-unbounded font-bold text-sm sm:text-base text-white tracking-tight leading-snug">${escapeHtml(node.name)}</h3>
-                            <span class="text-[11px] font-mono text-white/40">${escapeHtml(node.upstream_host)}:${node.port}</span>
-                        </div>
-                    </div>
-                    <span class="badge-status ${statusBadgeClass}">
-                        <span class="pulse-dot"></span>
-                        <span>${statusLabel}</span>
-                    </span>
-                </div>
-
-                <!-- SNI Route Details -->
-                <div class="p-3 rounded-2xl bg-black/60 border border-white/10 mb-4 font-mono text-xs space-y-1.5">
-                    <div class="flex justify-between items-center">
-                        <span class="text-white/40">SNI Host:</span>
-                        <span class="text-sky-300 font-bold tracking-tight truncate max-w-[200px]" title="${escapeHtml(node.domain)}">${escapeHtml(node.domain)}</span>
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-white/40">Трафик:</span>
-                        <span class="text-white/80">${formatBytes(node.total_rx + node.total_tx)}</span>
+        <div class="card node ${node.enabled ? '' : 'is-off'}" data-id="${node.id}">
+            <div class="node-head">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flag-box">${renderFlagHtml(node.country_code)}</div>
+                    <div class="min-w-0">
+                        <div class="node-name truncate">${escapeHtml(node.name)}</div>
                     </div>
                 </div>
-
-                <!-- Live Metrics Grid -->
-                <div class="grid grid-cols-3 gap-2 mb-4">
-                    <div class="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-center">
-                        <div class="text-[9px] uppercase font-bold tracking-wider text-white/40 mb-1">Ping</div>
-                        <div class="font-mono font-bold text-xs ${pingColor}">${pingDisplay}</div>
-                    </div>
-                    <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-center">
-                        <div class="text-[9px] uppercase font-bold tracking-wider text-sky-300/70 mb-1">RX Вход</div>
-                        <div class="font-mono font-bold text-xs text-sky-400">${formatSpeed(node.rx_speed)}</div>
-                    </div>
-                    <div class="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-center">
-                        <div class="text-[9px] uppercase font-bold tracking-wider text-white/40 mb-1">TX Исход</div>
-                        <div class="font-mono font-bold text-xs text-zinc-300">${formatSpeed(node.tx_speed)}</div>
-                    </div>
-                </div>
-
-                <!-- Mini Canvas Sparkline -->
-                <div class="sparkline-box mb-4" title="График скорости: RX (голубой) и TX (серебристый)">
-                    <canvas id="sparkline-${node.id}"></canvas>
+                <span class="badge-status ${statusClass}"><span class="led"></span>${statusLabel}</span>
+            </div>
+            <div class="route mono" title="${escapeHtml(node.domain)} → ${escapeHtml(node.upstream_host)}:${node.port}">
+                <span class="t1">${escapeHtml(node.domain)}</span><i class="arrow"></i><span>${escapeHtml(node.upstream_host)}:${node.port}</span>
+            </div>
+            <div class="node-metrics">
+                <div><div class="stat-label">Пинг</div><div class="v">${ping}</div></div>
+                <div><div class="stat-label">Приём</div><div class="v rx">${formatSpeed(node.rx_speed)}</div></div>
+                <div><div class="stat-label">Отдача</div><div class="v">${formatSpeed(node.tx_speed)}</div></div>
+            </div>
+            <div class="sparkline-box"><canvas class="sparkline-canvas" id="sparkline-${node.id}" data-id="${node.id}"></canvas></div>
+            <div class="node-foot">
+                <span class="node-total">${formatBytes(node.total_rx + node.total_tx)} всего</span>
+                <div class="flex items-center gap-1">
+                    <button class="btn btn-ghost btn-sm btn-toggle" data-id="${node.id}">${node.enabled ? 'Отключить' : 'Включить'}</button>
+                    <button class="btn btn-ghost btn-sm btn-icon btn-danger btn-delete" data-id="${node.id}" data-name="${escapeHtml(node.name)}" title="Удалить"><i data-lucide="trash-2"></i></button>
+                    <button class="btn btn-secondary btn-sm btn-details" data-id="${node.id}">Подробнее</button>
                 </div>
             </div>
-
-            <!-- Card Actions -->
-            <div class="pt-3 border-t border-white/10 flex items-center justify-between gap-2.5">
-                <button class="btn-tactile btn-glass px-3 py-2 rounded-xl text-xs font-semibold btn-details flex items-center gap-1.5" data-id="${node.id}">
-                    <i data-lucide="info" class="w-3.5 h-3.5 text-white/70"></i>
-                    <span>Подробнее</span>
-                </button>
-                <div class="flex items-center gap-2">
-                    <button class="btn-tactile ${toggleBtnClass} px-3 py-2 rounded-xl text-xs font-semibold btn-toggle" data-id="${node.id}">
-                        ${toggleBtnLabel}
-                    </button>
-                    <button class="btn-tactile btn-glass-danger px-3 py-2 rounded-xl text-xs font-semibold btn-delete" data-id="${node.id}" data-name="${escapeHtml(node.name)}">
-                        Удалить
-                    </button>
-                </div>
-            </div>
-        </div>
-        `;
+        </div>`;
     }).join('');
 
     // Draw sparklines
@@ -451,6 +228,8 @@ async function fetchStatus() {
         if (data.panel) {
             renderPanelDomainHeader(data.panel);
         }
+        const portLabel = document.getElementById('headerListenPort');
+        if (portLabel && data.listen_port) portLabel.textContent = `:${data.listen_port}`;
     } catch (err) {
         console.error("Status update error:", err);
     }
@@ -478,10 +257,11 @@ function formatUptime(sec) {
 }
 
 function usageColor(pct) {
-    return pct < 60 ? '#34d399' : pct < 85 ? '#fbbf24' : '#f87171';
+    const c = getThemeColors();
+    return pct < 60 ? c.rx : pct < 85 ? c.warn : c.bad;
 }
 
-// Generic time-series chart: series = [{key, color, fill}], opts = {max, fmt}
+// Generic time-series chart: series = [{key, color, fill}], opts = {max, floor, fmt, grid, empty, lineWidth}
 function drawSeriesChart(canvas, history, series, opts = {}) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -490,7 +270,15 @@ function drawSeriesChart(canvas, history, series, opts = {}) {
     const height = canvas.height = (canvas.offsetHeight || 110) * ratio;
     const colors = getThemeColors();
     ctx.clearRect(0, 0, width, height);
-    if (!history || history.length < 2) return;
+    if (!history || history.length < 2) {
+        if (opts.empty) {
+            ctx.fillStyle = colors.text;
+            ctx.font = `${12 * ratio}px ${colors.mono}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(opts.empty, width / 2, height / 2);
+        }
+        return;
+    }
 
     let maxVal = opts.max;
     if (!maxVal) {
@@ -498,43 +286,60 @@ function drawSeriesChart(canvas, history, series, opts = {}) {
         for (const pt of history) for (const s of series) maxVal = Math.max(maxVal, pt[s.key] || 0);
         maxVal *= 1.15;
     }
-    const padTop = 6 * ratio, padBottom = 4 * ratio;
+    const padTop = 8 * ratio, padBottom = 2 * ratio;
     const plotH = height - padTop - padBottom;
     const step = width / (history.length - 1);
-    const yOf = v => height - padBottom - Math.min(v / maxVal, 1) * plotH;
+    const yOf = v => height - padBottom - Math.min((v || 0) / maxVal, 1) * plotH;
 
-    ctx.lineWidth = 1 * ratio;
-    ctx.strokeStyle = colors.gridLine;
-    ctx.fillStyle = colors.text;
-    ctx.font = `${9 * ratio}px monospace`;
-    ctx.textAlign = 'right';
-    [0.5, 1].forEach(lvl => {
-        const y = yOf(maxVal * lvl);
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-        if (opts.fmt) ctx.fillText(opts.fmt(maxVal * lvl), width - 4 * ratio, y + 10 * ratio);
-    });
-
-    series.forEach(s => {
-        ctx.beginPath();
-        history.forEach((pt, i) => {
-            const x = i * step, y = yOf(pt[s.key] || 0);
-            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    if (opts.grid !== false) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = colors.gridLine;
+        ctx.fillStyle = colors.text;
+        ctx.font = `${11 * ratio}px ${colors.mono}`;
+        ctx.textAlign = 'right';
+        [0.25, 0.5, 0.75].forEach(lvl => {
+            const y = Math.round(yOf(maxVal * lvl)) + 0.5;
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            if (opts.fmt && lvl !== 0.25) ctx.fillText(opts.fmt(maxVal * lvl), width - 8 * ratio, y - 4 * ratio);
         });
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = 1.5 * ratio;
-        ctx.stroke();
-        if (s.fill) {
-            ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath();
-            ctx.fillStyle = s.fill;
-            ctx.fill();
+    }
+
+    // Smooth path through midpoints
+    const trace = key => {
+        ctx.beginPath();
+        let px = 0, py = yOf(history[0][key]);
+        ctx.moveTo(px, py);
+        for (let i = 1; i < history.length; i++) {
+            const x = i * step, y = yOf(history[i][key]);
+            ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+            px = x; py = y;
         }
+        ctx.lineTo(px, py);
+    };
+
+    // Fills first, so lines stay on top
+    series.filter(s => s.fill).forEach(s => {
+        trace(s.key);
+        ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath();
+        const g = ctx.createLinearGradient(0, padTop, 0, height);
+        g.addColorStop(0, s.fill);
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.fill();
+    });
+    [...series].reverse().forEach(s => {
+        trace(s.key);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = (opts.lineWidth || 1.5) * ratio;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
     });
 }
 
 function barHtml(label, pct, right) {
     return `<div>
-        <div class="flex justify-between text-[11px] font-mono text-white/60"><span>${label}</span><span>${right}</span></div>
-        <div class="sys-bar"><span style="width:${Math.min(pct, 100)}%;background:${usageColor(pct)}"></span></div>
+        <div class="bar-row-head"><span>${label}</span><span>${right}</span></div>
+        <div class="sys-bar"><span style="transform:scaleX(${Math.min(pct, 100) / 100});background:${usageColor(pct)}"></span></div>
     </div>`;
 }
 
@@ -544,16 +349,16 @@ function renderSystem(data) {
     const colors = getThemeColors();
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 
-    set('sysHostname', `${info.hostname} · ${info.kernel}`);
+    set('sysHostname', `${info.hostname} · Linux ${info.kernel}`);
     const infoLine = document.getElementById('sysInfoLine');
     if (infoLine) {
         infoLine.innerHTML = [
             `${escapeHtml(info.cpu_model)} (${info.cpu_cores}C/${info.cpu_threads}T)`,
-            `аптайм ${formatUptime(c.uptime)}`,
+            `работает ${formatUptime(c.uptime)}`,
             `load ${c.load.join(' ')}`,
-            `процессов ${c.processes}`,
-            `TCP ${c.tcp_established}`,
-            c.temp !== null ? `${c.temp}°C` : null,
+            `${c.processes} процессов`,
+            `${c.tcp_established} TCP-соединений`,
+            c.temp !== null ? `${c.temp} °C` : null,
         ].filter(Boolean).map(x => `<span>${x}</span>`).join('');
     }
 
@@ -561,42 +366,43 @@ function renderSystem(data) {
     set('sysCpuLegend', `${c.cpu}%`);
     set('sysCpuSub', `load avg ${c.load.join(' / ')}`);
     drawSeriesChart(document.getElementById('sysCpuCanvas'), history,
-        [{ key: 'cpu', color: usageColor(c.cpu), fill: usageColor(c.cpu) + '22' }], { max: 100, fmt: pct });
+        [{ key: 'cpu', color: colors.rx, fill: colors.rxFill }], { max: 100, grid: false });
 
     set('sysMemLegend', `${c.mem_percent}%`);
-    set('sysMemSub', `RAM ${formatBytes(c.mem_used)} / ${formatBytes(c.mem_total)} · кеш ${formatBytes(c.mem_cached)} · swap ${formatBytes(c.swap_used)} / ${formatBytes(c.swap_total)}`);
+    set('sysMemSub', `${formatBytes(c.mem_used)} из ${formatBytes(c.mem_total)}, кеш ${formatBytes(c.mem_cached)}`);
     drawSeriesChart(document.getElementById('sysMemCanvas'), history,
-        [{ key: 'mem', color: '#fbbf24', fill: 'rgba(251,191,36,0.12)' }, { key: 'swap', color: '#f87171' }], { max: 100, fmt: pct });
+        [{ key: 'mem', color: colors.rx, fill: colors.rxFill }, { key: 'swap', color: colors.tx }], { max: 100, grid: false });
 
-    set('sysNetLegend', `↓${formatSpeed(c.net_rx)} ↑${formatSpeed(c.net_tx)}`);
+    set('sysNetRx', formatSpeed(c.net_rx));
+    set('sysNetTx', formatSpeed(c.net_tx));
     const netPeak = Math.max(0, ...history.map(p => Math.max(p.net_rx, p.net_tx)));
-    set('sysNetSub', `пик за ${Math.max(1, Math.round(history.length * 2 / 60))} мин: ${formatSpeed(netPeak)}`);
+    set('sysNetSub', `пик за ${Math.max(1, Math.round(history.length * 2 / 60))} мин — ${formatSpeed(netPeak)}`);
     drawSeriesChart(document.getElementById('sysNetCanvas'), history,
         [{ key: 'net_rx', color: colors.rx, fill: colors.rxFill }, { key: 'net_tx', color: colors.tx }], { fmt: formatSpeed });
 
-    set('sysDiskLegend', `R ${formatSpeed(c.disk_r)} W ${formatSpeed(c.disk_w)}`);
-    set('sysDiskSub', `занято ${formatBytes(c.disk_used)} / ${formatBytes(c.disk_total)}`);
+    set('sysDiskLegend', `чтение ${formatSpeed(c.disk_r)} · запись ${formatSpeed(c.disk_w)}`);
+    set('sysDiskSub', `занято ${formatBytes(c.disk_used)} из ${formatBytes(c.disk_total)}`);
     drawSeriesChart(document.getElementById('sysDiskCanvas'), history,
-        [{ key: 'disk_r', color: '#34d399', fill: 'rgba(52,211,153,0.12)' }, { key: 'disk_w', color: '#f472b6' }], { fmt: formatSpeed });
+        [{ key: 'disk_r', color: colors.rx, fill: colors.rxFill }, { key: 'disk_w', color: colors.tx }], { grid: false });
 
     const cores = document.getElementById('sysCoreBars');
-    if (cores) cores.innerHTML = c.per_cpu.map((v, i) => barHtml(`C${i}`, v, `${Math.round(v)}%`)).join('');
+    if (cores) cores.innerHTML = c.per_cpu.map((v, i) => barHtml(`${i}`, v, `${Math.round(v)}%`)).join('');
 
     const storage = document.getElementById('sysStorageBars');
     if (storage) storage.innerHTML = [
         barHtml('RAM', c.mem_percent, `${formatBytes(c.mem_used)} / ${formatBytes(c.mem_total)}`),
         c.swap_total ? barHtml('Swap', c.swap_percent, `${formatBytes(c.swap_used)} / ${formatBytes(c.swap_total)}`) : '',
-        barHtml('Диск /', c.disk_percent, `${formatBytes(c.disk_used)} / ${formatBytes(c.disk_total)}`),
+        barHtml('Диск', c.disk_percent, `${formatBytes(c.disk_used)} / ${formatBytes(c.disk_total)}`),
     ].join('');
 
     const procBody = document.getElementById('sysProcBody');
     if (procBody) procBody.innerHTML = c.top_processes.map(p => `
-        <tr class="border-t border-white/[0.05]">
-            <td class="py-1 text-white/40">${p.pid}</td>
-            <td class="truncate max-w-[10rem]">${escapeHtml(p.name)}</td>
-            <td class="text-right text-white/50">${p.threads}</td>
-            <td class="text-right" style="color:${usageColor(p.cpu)}">${p.cpu.toFixed(1)}%</td>
-            <td class="text-right">${formatBytes(p.mem)}</td>
+        <tr>
+            <td>${p.pid}</td>
+            <td class="t1" style="max-width:10rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</td>
+            <td class="r">${p.threads}</td>
+            <td class="r">${p.cpu.toFixed(1)}%</td>
+            <td class="r">${formatBytes(p.mem)}</td>
         </tr>`).join('');
 }
 
@@ -649,20 +455,19 @@ function updateDetailsModalContent(node) {
     if (titleElem) titleElem.textContent = node.name;
 
     const domainText = document.getElementById('detailsDomainText');
-    if (domainText) domainText.textContent = `SNI: ${node.domain}`;
+    if (domainText) domainText.textContent = node.domain;
 
     const upstreamText = document.getElementById('detailsUpstreamText');
-    if (upstreamText) upstreamText.textContent = `Target: ${node.upstream_host}:${node.port}`;
+    if (upstreamText) upstreamText.textContent = `${node.upstream_host}:${node.port}`;
 
     const pingText = document.getElementById('detailsPingText');
     if (pingText) {
         if (node.status === 'online' && node.ping_ms !== null) {
             pingText.textContent = `${node.ping_ms} ms`;
-            pingText.className = (node.ping_ms < 60) ? 'font-bold text-emerald-400' :
-                                 (node.ping_ms < 150) ? 'font-bold text-amber-400' : 'font-bold text-red-400';
+            pingText.className = 't1';
         } else {
-            pingText.textContent = node.status === 'disabled' ? 'Отключён' : 'Недоступен';
-            pingText.className = 'font-bold text-white/40';
+            pingText.textContent = node.status === 'disabled' ? 'отключена' : 'не отвечает';
+            pingText.className = 't3';
         }
     }
 
@@ -670,13 +475,13 @@ function updateDetailsModalContent(node) {
     const badgeText = document.getElementById('detailsStatusText');
     if (badge && badgeText) {
         let badgeClass = 'online';
-        let label = 'Работает';
+        let label = 'В сети';
         if (!node.enabled || node.status === 'disabled') {
             badgeClass = 'disabled';
-            label = 'Отключён';
+            label = 'Отключена';
         } else if (node.status === 'offline') {
             badgeClass = 'offline';
-            label = 'Недоступен';
+            label = 'Не отвечает';
         }
         badge.className = `badge-status ${badgeClass}`;
         badgeText.textContent = label;
@@ -709,11 +514,10 @@ function updateDetailsModalContent(node) {
         const top = node.top_clients || [];
         const maxB = Math.max(1, ...top.map(t => t.bytes));
         topBox.innerHTML = top.length ? top.map(t => `
-            <div class="flex items-center gap-3">
-                <span class="w-36 shrink-0 text-white/80 truncate">${escapeHtml(t.ip)}</span>
-                <div class="sys-bar flex-1"><span style="width:${100 * t.bytes / maxB}%;background:${getThemeColors().rx}"></span></div>
-                <span class="w-32 shrink-0 text-right text-white/60">${formatBytes(t.bytes)} · ${t.sessions} сес.</span>
-            </div>`).join('') : '<div class="text-white/40">Нет данных</div>';
+            <div>
+                <div class="bar-row-head"><span class="t1">${escapeHtml(t.ip)}</span><span>${formatBytes(t.bytes)} · ${t.sessions} сес.</span></div>
+                <div class="sys-bar"><span style="transform:scaleX(${t.bytes / maxB});background:var(--rx)"></span></div>
+            </div>`).join('') : '<div class="t3">Пока пусто</div>';
     }
 
     // Large detailed chart
@@ -726,26 +530,16 @@ function updateDetailsModalContent(node) {
     const tbody = document.getElementById('detRecentSessionsBody');
     if (tbody) {
         if (!node.recent_sessions || node.recent_sessions.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="6" class="py-6 text-center text-white/40">
-                        Подключений пока не зафиксировано в Nginx Stream
-                    </td>
-                </tr>
-            `;
+            tbody.innerHTML = '<tr><td colspan="6" class="t3" style="text-align:center;padding:24px 0">Сессий пока не было</td></tr>';
         } else {
             tbody.innerHTML = node.recent_sessions.map(s => `
-                <tr class="hover:bg-white/[0.04]">
-                    <td class="py-2.5 px-3 text-white/70">${escapeHtml(s.time)}</td>
-                    <td class="py-2.5 px-3 text-white font-mono font-medium">${escapeHtml(s.client_ip)}</td>
-                    <td class="py-2.5 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === '200' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-white/10 text-white/60'}">
-                            ${escapeHtml(s.status)}
-                        </span>
-                    </td>
-                    <td class="py-2.5 px-3 text-zinc-300">${formatBytes(s.bytes_sent)}</td>
-                    <td class="py-2.5 px-3 text-sky-300">${formatBytes(s.bytes_received)}</td>
-                    <td class="py-2.5 px-3 text-right text-white/70">${escapeHtml(s.duration)}</td>
+                <tr>
+                    <td>${escapeHtml(s.time)}</td>
+                    <td class="t1">${escapeHtml(s.client_ip)}</td>
+                    <td style="color:${s.status === '200' ? 'var(--t2)' : 'var(--bad)'}">${escapeHtml(s.status)}</td>
+                    <td class="r">${formatBytes(s.bytes_sent)}</td>
+                    <td class="r">${formatBytes(s.bytes_received)}</td>
+                    <td class="r">${escapeHtml(s.duration)}</td>
                 </tr>
             `).join('');
         }
@@ -914,7 +708,7 @@ function setTheme(themeName, updateStorage = true) {
 async function loadNginxConfigPreview() {
     const codeElem = document.getElementById('configCodeContent');
     if (!codeElem) return;
-    codeElem.textContent = 'Загрузка конфигурации Nginx...';
+    codeElem.textContent = 'Загрузка конфигурации Nginx…';
     try {
         const resp = await fetch('/api/config/preview');
         const data = await resp.json();
@@ -973,6 +767,68 @@ async function loadPanelDomainSettings() {
     }
 }
 
+// Stream (nginx) settings
+const STREAM_FIELDS = {
+    listen_port: 'streamListenPort', worker_connections: 'streamWorkerConnections', limit_conn: 'streamLimitConn',
+    proxy_connect_timeout: 'streamConnectTimeout', proxy_timeout: 'streamProxyTimeout', preread_timeout: 'streamPrereadTimeout',
+    default_action: 'streamDefaultAction', default_upstream: 'streamDefaultUpstream',
+    proxy_protocol: 'streamProxyProtocol', so_keepalive: 'streamSoKeepalive', tcp_nodelay: 'streamTcpNodelay',
+    reuseport: 'streamReuseport', access_log: 'streamAccessLog',
+};
+
+function syncDefaultUpstreamField() {
+    const action = document.getElementById('streamDefaultAction');
+    const up = document.getElementById('streamDefaultUpstream');
+    if (action && up) up.disabled = action.value !== 'upstream';
+}
+
+async function loadStreamSettings() {
+    try {
+        const resp = await fetch('/api/settings/stream');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        for (const [key, id] of Object.entries(STREAM_FIELDS)) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            if (el.type === 'checkbox') el.checked = !!data[key];
+            else el.value = data[key] ?? '';
+        }
+        syncDefaultUpstreamField();
+    } catch (e) {
+        console.error('Stream settings load error:', e);
+    }
+}
+
+async function saveStreamSettings(event) {
+    event.preventDefault();
+    const payload = {};
+    for (const [key, id] of Object.entries(STREAM_FIELDS)) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        payload[key] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? parseInt(el.value, 10) : el.value.trim();
+    }
+    const btn = document.getElementById('btnSaveStreamSettings');
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetch('/api/settings/stream', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            const detail = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join(', ') : data.detail;
+            showToast(detail || 'Не удалось применить', 'error');
+            return;
+        }
+        showToast(data.message, 'success');
+        const portLabel = document.getElementById('headerListenPort');
+        if (portLabel) portLabel.textContent = `:${payload.listen_port}`;
+    } catch (e) {
+        showToast('Сеть недоступна', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
 // ==============================================================================
 // BACKUP & TELEGRAM MANAGEMENT CONTROLLER
 // ==============================================================================
@@ -1013,38 +869,16 @@ async function loadBackupsAndTelegram() {
         if (emptyState) emptyState.classList.add('hidden');
         if (listContainer) {
             listContainer.innerHTML = backups.map(b => `
-                <div class="p-3.5 rounded-xl bg-black/60 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-white/20 transition-all">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/70 shrink-0">
-                            <i data-lucide="file-archive" class="w-4 h-4"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <div class="font-mono font-bold text-xs text-white truncate max-w-[220px] sm:max-w-[290px]" title="${escapeHtml(b.filename)}">
-                                ${escapeHtml(b.filename)}
-                            </div>
-                            <div class="text-[11px] text-white/40 flex items-center gap-2 mt-0.5 truncate">
-                                <span>📅 ${escapeHtml(b.created_at)}</span>
-                                <span>•</span>
-                                <span>💾 ${escapeHtml(b.size_formatted)}</span>
-                                <span>•</span>
-                                <span>🖥️ ${b.nodes_count} нод</span>
-                            </div>
-                        </div>
+                <div class="backup-row">
+                    <div class="min-w-0">
+                        <div class="mono t1 truncate" style="font-size:13px" title="${escapeHtml(b.filename)}">${escapeHtml(b.filename)}</div>
+                        <div class="mono t3 truncate" style="font-size:12px;margin-top:2px">${escapeHtml(b.created_at)} · ${escapeHtml(b.size_formatted)} · ${b.nodes_count} нод</div>
                     </div>
-                    <div class="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
-                        <button type="button" class="btn-restore-backup btn-tactile px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1 cursor-pointer" data-filename="${escapeHtml(b.filename)}" title="Откатить и восстановить эту версию">
-                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                            <span>Откатить</span>
-                        </button>
-                        <a href="/api/backups/${encodeURIComponent(b.filename)}/download" class="btn-tactile px-2 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/10 text-white/70 hover:text-white text-xs flex items-center gap-1" title="Скачать архив">
-                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                        </a>
-                        <button type="button" class="btn-send-tg-backup btn-tactile px-2 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-xs flex items-center gap-1 cursor-pointer" data-filename="${escapeHtml(b.filename)}" title="Отправить архив в Telegram">
-                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                        </button>
-                        <button type="button" class="btn-delete-backup btn-tactile px-2 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs flex items-center gap-1 cursor-pointer" data-filename="${escapeHtml(b.filename)}" title="Удалить архив">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" class="btn-restore-backup btn btn-secondary btn-sm" data-filename="${escapeHtml(b.filename)}" title="Восстановить эту версию"><i data-lucide="rotate-ccw"></i><span>Восстановить</span></button>
+                        <a href="/api/backups/${encodeURIComponent(b.filename)}/download" class="btn btn-ghost btn-sm btn-icon" title="Скачать"><i data-lucide="download"></i></a>
+                        <button type="button" class="btn-send-tg-backup btn btn-ghost btn-sm btn-icon" data-filename="${escapeHtml(b.filename)}" title="Отправить в Telegram"><i data-lucide="send"></i></button>
+                        <button type="button" class="btn-delete-backup btn btn-ghost btn-sm btn-icon btn-danger" data-filename="${escapeHtml(b.filename)}" title="Удалить"><i data-lucide="trash-2"></i></button>
                     </div>
                 </div>
             `).join('');
@@ -1060,6 +894,7 @@ async function loadBackupsAndTelegram() {
 
 function switchSettingsTab(tabName) {
     const tabs = {
+        'stream': { btn: 'tabSettingsStreamBtn', pane: 'paneSettingsStream' },
         'theme': { btn: 'tabSettingsThemeBtn', pane: 'paneSettingsTheme' },
         'domain': { btn: 'tabSettingsDomainBtn', pane: 'paneSettingsDomain' },
         'backup': { btn: 'tabSettingsBackupBtn', pane: 'paneSettingsBackup' },
@@ -1084,7 +919,9 @@ function switchSettingsTab(tabName) {
         }
     });
 
-    if (tabName === 'nginx') {
+    if (tabName === 'stream') {
+        loadStreamSettings();
+    } else if (tabName === 'nginx') {
         loadNginxConfigPreview();
     } else if (tabName === 'domain') {
         loadPanelDomainSettings();
@@ -1097,7 +934,7 @@ function switchSettingsTab(tabName) {
     }
 }
 
-function openSettingsModal(initialTab = 'theme') {
+function openSettingsModal(initialTab = 'stream') {
     const modal = document.getElementById('settingsModal');
     if (!modal) return;
     switchSettingsTab(initialTab);
@@ -1130,6 +967,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     } catch (e) {}
 
+    const streamForm = document.getElementById('formStreamSettings');
+    if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
+    const streamAction = document.getElementById('streamDefaultAction');
+    if (streamAction) streamAction.addEventListener('change', syncDefaultUpstreamField);
+
     // Initial fetch and start interval
     fetchStatus();
     setPollInterval(initialInterval, false);
@@ -1139,11 +981,6 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => {
             const ms = parseInt(btn.dataset.interval);
             setPollInterval(ms, true);
-            const dot = document.getElementById('pollingPulseDot');
-            if (dot) {
-                dot.style.transform = 'scale(1.5)';
-                setTimeout(() => { dot.style.transform = 'scale(1)'; }, 200);
-            }
             fetchStatus();
         });
     });
@@ -1215,7 +1052,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btnCreateBackup.disabled = true;
             btnCreateBackup.classList.add('opacity-50');
             const originalText = btnCreateBackup.innerHTML;
-            btnCreateBackup.innerHTML = '<span>Создание...</span>';
+            btnCreateBackup.innerHTML = '<span>Создание…</span>';
 
             try {
                 const resp = await fetch('/api/backups/create', {
@@ -1229,7 +1066,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     let msg = `Бекап ${data.backup?.filename || ''} создан`;
                     if (data.backup?.telegram_sent) {
-                        msg += ' и отправлен в Telegram ✈️';
+                        msg += ', отправлен в Telegram';
                     } else if (data.backup?.telegram_error) {
                         msg += ` (ошибка TG: ${data.backup.telegram_error})`;
                     }
@@ -1303,7 +1140,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             btnTestTgSettings.disabled = true;
             const orig = btnTestTgSettings.innerHTML;
-            btnTestTgSettings.innerHTML = '<span>Отправка...</span>';
+            btnTestTgSettings.innerHTML = '<span>Отправка…</span>';
             try {
                 const resp = await fetch('/api/settings/telegram/test', {
                     method: 'POST',
@@ -1318,7 +1155,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!resp.ok) {
                     showToast(data.detail || 'Ошибка отправки в Telegram', 'error');
                 } else {
-                    showToast(data.message || 'Тестовое сообщение отправлено в Telegram!', 'success');
+                    showToast(data.message || 'Тестовое сообщение отправлено', 'success');
                 }
             } catch (e) {
                 showToast('Ошибка сети при проверке Telegram', 'error');
@@ -1341,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', () => {
             formData.append('file', file);
             formData.append('restore_now', shouldRestore ? 'true' : 'false');
 
-            showToast('Загрузка резервной копии...', 'success');
+            showToast('Загрузка резервной копии…', 'success');
             try {
                 const resp = await fetch('/api/backups/upload', {
                     method: 'POST',
@@ -1381,14 +1218,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 restoreBtn.disabled = true;
-                showToast('Откат конфигурации...', 'success');
+                showToast('Откат конфигурации…', 'success');
                 try {
                     const resp = await fetch(`/api/backups/${encodeURIComponent(filename)}/restore`, { method: 'POST' });
                     const data = await resp.json();
                     if (!resp.ok) {
                         showToast(data.detail || 'Ошибка при откате бекапа', 'error');
                     } else {
-                        showToast('Конфигурация успешно откачена!', 'success');
+                        showToast('Конфигурация восстановлена', 'success');
                         await fetchStatus();
                         await loadBackupsAndTelegram();
                     }
@@ -1404,14 +1241,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (sendTgBtn) {
                 const filename = sendTgBtn.dataset.filename;
                 sendTgBtn.disabled = true;
-                showToast('Отправка в Telegram...', 'success');
+                showToast('Отправка в Telegram…', 'success');
                 try {
                     const resp = await fetch(`/api/backups/${encodeURIComponent(filename)}/send-tg`, { method: 'POST' });
                     const data = await resp.json();
                     if (!resp.ok) {
                         showToast(data.detail || 'Ошибка отправки в Telegram', 'error');
                     } else {
-                        showToast('Бекап успешно отправлен в Telegram!', 'success');
+                        showToast('Бекап отправлен в Telegram', 'success');
                     }
                 } catch (err) {
                     showToast('Ошибка сети при отправке', 'error');
@@ -1496,7 +1333,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnPayAdFree = document.getElementById('btnPayAdFree');
     if (btnPayAdFree) {
         btnPayAdFree.addEventListener('click', () => {
-            showToast('Перенаправление в платёжный шлюз... 🎵', 'success');
             setTimeout(closeAdFreeModal, 600);
         });
     }
@@ -1578,7 +1414,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const submitBtn = document.getElementById('btnSubmitAdd');
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Проверка...';
+                submitBtn.textContent = 'Проверка…';
             }
             isSubmitting = true;
 
@@ -1612,7 +1448,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 if (submitBtn) {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Сохранить и применить';
+                    submitBtn.textContent = 'Добавить и применить';
                 }
                 isSubmitting = false;
             }
@@ -1629,7 +1465,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const submitBtn = document.getElementById('btnSubmitEditNode');
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Проверка Nginx...';
+                submitBtn.textContent = 'Проверка…';
             }
             isSubmitting = true;
 
@@ -1668,7 +1504,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 if (submitBtn) {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Сохранить изменения';
+                    submitBtn.textContent = 'Сохранить';
                 }
                 isSubmitting = false;
             }
@@ -1716,8 +1552,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             btnIssueLetsEncrypt.disabled = true;
             const origHtml = btnIssueLetsEncrypt.innerHTML;
-            btnIssueLetsEncrypt.innerHTML = '<span>Выпуск SSL...</span>';
-            showToast('Запрос доверенного сертификата в Let\'s Encrypt...', 'success');
+            btnIssueLetsEncrypt.innerHTML = '<span>Выпуск SSL…</span>';
+            showToast('Запрос доверенного сертификата в Let\'s Encrypt…', 'success');
 
             try {
                 const resp = await fetch('/api/settings/panel-domain/issue-cert', { method: 'POST' });
@@ -1725,7 +1561,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!resp.ok) {
                     showToast(data.detail || 'Не удалось получить сертификат Let\'s Encrypt', 'error');
                 } else {
-                    showToast(data.message || 'Доверенный сертификат Let\'s Encrypt успешно получен!', 'success');
+                    showToast(data.message || 'Сертификат Let\'s Encrypt получен', 'success');
                     if (certTypeLetsEncrypt) certTypeLetsEncrypt.checked = true;
                     if (customCertContainer) customCertContainer.classList.add('hidden');
                     await fetchStatus();
@@ -1760,7 +1596,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const submitBtn = document.getElementById('btnSubmitPanelDomain');
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Проверка Nginx...';
+                submitBtn.textContent = 'Проверка…';
             }
             isSubmitting = true;
 
@@ -1813,7 +1649,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 if (submitBtn) {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Сохранить и применить';
+                    submitBtn.textContent = 'Применить';
                 }
                 isSubmitting = false;
             }
