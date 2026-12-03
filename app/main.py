@@ -1,0 +1,597 @@
+import asyncio
+import logging
+import re
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, status, UploadFile, File
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+
+from app.config import (
+    ADMIN_USER,
+    SESSION_MAX_AGE,
+    SESSION_COOKIE_NAME,
+    IS_NGINX_AVAILABLE,
+    NGINX_CONF_PATH
+)
+from app.database import (
+    init_db,
+    get_all_nodes,
+    get_node_by_id,
+    get_node_by_domain,
+    create_node,
+    toggle_node,
+    delete_node,
+    update_node,
+    get_panel_settings,
+    save_panel_settings
+)
+from app.nginx_manager import apply_nginx_config, generate_nginx_config
+from app.monitor import monitor
+from app.sysstats import sysstats
+from app.auth import (
+    create_session_token,
+    verify_session_token,
+    check_credentials,
+    require_auth
+)
+from app.backup_manager import (
+    BACKUPS_DIR,
+    create_backup,
+    list_backups,
+    restore_backup,
+    get_backup_file_path,
+    delete_backup_file,
+    get_telegram_config,
+    save_telegram_config,
+    test_telegram_connection,
+    send_backup_to_telegram
+)
+from app.ssl_manager import obtain_letsencrypt_certificate, check_domain_dns_resolves
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("nginx_relay")
+
+BASE_DIR = Path(__file__).resolve().parent
+# Cache-busting token so browsers pick up new JS/CSS after an update
+ASSET_VERSION = str(int(max(
+    (BASE_DIR / "static" / "js" / "app.js").stat().st_mtime,
+    (BASE_DIR / "static" / "css" / "style.css").stat().st_mtime,
+)))
+
+
+async def cert_renewal_loop():
+    """Let's Encrypt certs live 90 days; certbot --keep-until-expiring renews only in the last 30."""
+    while True:
+        await asyncio.sleep(12 * 3600)
+        try:
+            panel = await get_panel_settings()
+            if panel["enabled"] and panel["cert_type"] == "letsencrypt" and panel["domain"]:
+                ok, msg = await obtain_letsencrypt_certificate(panel["domain"])
+                if ok:
+                    await apply_nginx_config()
+                logger.info(f"Certificate renewal check: {msg}")
+        except Exception:
+            logger.exception("Certificate renewal failed")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Initializing database...")
+    await init_db()
+    
+    logger.info("Ensuring initial Nginx configuration...")
+    success, msg = await apply_nginx_config()
+    logger.info(f"Nginx sync on startup: {msg}")
+
+    logger.info("Starting background system monitor...")
+    await monitor.init_metrics()
+    monitor.start()
+    renew_task = asyncio.create_task(cert_renewal_loop())
+
+    yield
+
+    logger.info("Shutting down monitor...")
+    renew_task.cancel()
+    await monitor.stop()
+
+app = FastAPI(title="Nginx SNI Relay Panel", lifespan=lifespan)
+
+# Static and Templates
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+
+def set_session_cookie(resp: Response, username: str):
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=create_session_token(username),
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_MAX_AGE
+    )
+
+
+@app.middleware("http")
+async def refresh_session(request: Request, call_next):
+    """Sliding session: an active user is never logged out mid-work."""
+    response = await call_next(request)
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    user = verify_session_token(token)
+    if user and time.time() - int(token.split(":")[1]) > 3600:
+        set_session_cookie(response, user)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+def render_template(template_name: str, status_code: int = 200, **context) -> HTMLResponse:
+    template = templates.get_template(template_name)
+    html_content = template.render(**context)
+    return HTMLResponse(content=html_content, status_code=status_code)
+
+# --- Auth Routes ---
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if verify_session_token(token):
+        return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+    return render_template("login.html", error=None)
+
+@app.post("/login")
+async def login_submit(
+    request: Request,
+    response: Response,
+    username: str = Form(...),
+    password: str = Form(...)
+):
+    if check_credentials(username.strip(), password.strip()):
+        resp = RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+        set_session_cookie(resp, ADMIN_USER)
+        return resp
+    return render_template(
+        "login.html",
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        error="Неверное имя пользователя или пароль"
+    )
+
+@app.get("/logout")
+async def logout():
+    resp = RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
+    resp.delete_cookie(SESSION_COOKIE_NAME)
+    return resp
+
+# --- UI Route ---
+
+@app.get("/", response_class=HTMLResponse)
+async def index_page(request: Request, user: str = Depends(require_auth)):
+    return render_template(
+        "index.html",
+        username=user,
+        is_nginx_available=IS_NGINX_AVAILABLE,
+        conf_path=str(NGINX_CONF_PATH),
+        asset_version=ASSET_VERSION
+    )
+
+# --- API Models ---
+
+class NodeCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    domain: str = Field(..., min_length=3, max_length=120)
+    upstream_host: Optional[str] = Field(None, max_length=120)
+    port: int = Field(443, ge=1, le=65535)
+    country_code: str = Field("XX", min_length=1, max_length=10)
+
+class PanelDomainRequest(BaseModel):
+    enabled: bool = True
+    domain: str = Field("", max_length=120)
+    port: int = Field(443, ge=1, le=65535)
+    cert_type: str = Field("self_signed")
+    custom_cert: Optional[str] = Field("", max_length=15000)
+    custom_key: Optional[str] = Field("", max_length=15000)
+
+class CreateBackupRequest(BaseModel):
+    note: Optional[str] = ""
+    send_tg: Optional[bool] = False
+
+class TelegramSettingsRequest(BaseModel):
+    bot_token: str = Field(..., max_length=120)
+    chat_id: str = Field(..., max_length=80)
+    topic_id: Optional[str] = Field("", max_length=80)
+    auto_backup: Optional[bool] = False
+
+# --- Protected API Routes ---
+
+@app.get("/api/status")
+async def get_system_status(_: str = Depends(require_auth)):
+    nodes = await get_all_nodes()
+    panel = await get_panel_settings()
+    data = monitor.get_snapshot(nodes)
+    data["panel"] = panel
+    return data
+
+@app.get("/api/system")
+async def get_host_stats(_: str = Depends(require_auth)):
+    return sysstats.snapshot()
+
+@app.get("/api/nodes")
+async def list_nodes(_: str = Depends(require_auth)):
+    return await get_all_nodes()
+
+@app.post("/api/nodes")
+async def add_node(payload: NodeCreateRequest, _: str = Depends(require_auth)):
+    domain = payload.domain.strip().lower()
+    existing = await get_node_by_domain(domain)
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Сервер с доменом '{domain}' уже существует"
+        )
+
+    upstream = payload.upstream_host.strip() if payload.upstream_host else domain
+
+    node_id = await create_node(
+        name=payload.name.strip(),
+        domain=domain,
+        upstream_host=upstream,
+        port=payload.port,
+        country_code=payload.country_code.strip()
+    )
+
+    # Apply configuration and reload Nginx
+    success, message = await apply_nginx_config()
+    if not success:
+        # Rollback SQLite insertion if Nginx verification failed
+        await delete_node(node_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ошибка Nginx: {message}. Изменения отменены."
+        )
+
+    nodes = await get_all_nodes()
+    monitor.sync_nodes(nodes)
+
+    return {"success": True, "message": "Сервер успешно добавлен", "node_id": node_id}
+
+@app.put("/api/nodes/{node_id}")
+async def edit_node(node_id: int, payload: NodeCreateRequest, _: str = Depends(require_auth)):
+    existing = await get_node_by_id(node_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Сервер не найден")
+
+    new_domain = payload.domain.strip().lower()
+    conflict = await get_node_by_domain(new_domain)
+    if conflict and conflict["id"] != node_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Сервер с доменом '{new_domain}' уже существует"
+        )
+
+    upstream = payload.upstream_host.strip() if payload.upstream_host else new_domain
+
+    await update_node(
+        node_id=node_id,
+        name=payload.name.strip(),
+        domain=new_domain,
+        upstream_host=upstream,
+        port=payload.port,
+        country_code=payload.country_code.strip()
+    )
+
+    success, message = await apply_nginx_config()
+    if not success:
+        # Rollback in DB to original values
+        await update_node(
+            node_id=node_id,
+            name=existing["name"],
+            domain=existing["domain"],
+            upstream_host=existing["upstream_host"],
+            port=existing["port"],
+            country_code=existing["country_code"]
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ошибка Nginx: {message}. Изменения отменены."
+        )
+
+    nodes = await get_all_nodes()
+    monitor.sync_nodes(nodes)
+
+    return {"success": True, "message": "Параметры ноды успешно сохранены"}
+
+@app.post("/api/nodes/{node_id}/toggle")
+async def toggle_node_status(node_id: int, _: str = Depends(require_auth)):
+    node = await get_node_by_id(node_id)
+    if not node:
+        raise HTTPException(status_code=404, detail="Сервер не найден")
+
+    # Toggle in DB
+    await toggle_node(node_id)
+
+    # Re-apply config
+    success, message = await apply_nginx_config()
+    if not success:
+        # Revert toggle
+        await toggle_node(node_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ошибка Nginx: {message}. Состояние возвращено назад."
+        )
+
+    nodes = await get_all_nodes()
+    monitor.sync_nodes(nodes)
+
+    return {"success": True, "message": "Статус локации изменён"}
+
+@app.delete("/api/nodes/{node_id}")
+async def remove_node(node_id: int, _: str = Depends(require_auth)):
+    node = await get_node_by_id(node_id)
+    if not node:
+        raise HTTPException(status_code=404, detail="Сервер не найден")
+
+    await delete_node(node_id)
+
+    success, message = await apply_nginx_config()
+    if not success:
+        # Re-insert node back if config broke
+        await create_node(
+            name=node["name"],
+            domain=node["domain"],
+            upstream_host=node["upstream_host"],
+            port=node["port"],
+            country_code=node["country_code"]
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ошибка Nginx при удалении: {message}. Удаление отменено."
+        )
+
+    nodes = await get_all_nodes()
+    monitor.sync_nodes(nodes)
+
+    return {"success": True, "message": "Сервер удалён"}
+
+@app.get("/api/config/preview")
+async def preview_nginx_config(_: str = Depends(require_auth)):
+    nodes = await get_all_nodes()
+    enabled_nodes = [n for n in nodes if n["enabled"]]
+    panel_settings = await get_panel_settings()
+    config_text = generate_nginx_config(enabled_nodes, panel_settings)
+    return {"config": config_text}
+
+@app.get("/api/settings/panel-domain")
+@app.get("/api/settings/panel-domain/")
+@app.get("/api/panel-domain")
+@app.get("/api/panel-domain/")
+async def get_panel_domain_settings(_: str = Depends(require_auth)):
+    return await get_panel_settings()
+
+@app.post("/api/settings/panel-domain")
+@app.post("/api/settings/panel-domain/")
+@app.post("/api/panel-domain")
+@app.post("/api/panel-domain/")
+async def update_panel_domain_settings(payload: PanelDomainRequest, _: str = Depends(require_auth)):
+    old_settings = await get_panel_settings()
+    
+    # Sanitize domain: strip https://, http://, ports, slashes
+    clean_domain = re.sub(r'^https?://', '', payload.domain.strip(), flags=re.IGNORECASE)
+    clean_domain = clean_domain.split('/')[0].split(':')[0].strip().lower()
+
+    if payload.enabled:
+        if not clean_domain:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Укажите корректное доменное имя (например: panel.example.com)"
+            )
+        # Check basic domain syntax (no spaces, valid characters)
+        if " " in clean_domain or not re.match(r'^[a-z0-9.-]+$', clean_domain):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Некорректное доменное имя '{clean_domain}'"
+            )
+
+    # Check for domain collisions with existing VPN nodes
+    if clean_domain:
+        conflict_node = await get_node_by_domain(clean_domain)
+        if conflict_node:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Домен '{clean_domain}' уже используется VPN-нодой '{conflict_node['name']}'"
+            )
+
+    await save_panel_settings(
+        enabled=payload.enabled,
+        domain=clean_domain,
+        port=payload.port,
+        cert_type=payload.cert_type,
+        custom_cert=payload.custom_cert or "",
+        custom_key=payload.custom_key or ""
+    )
+
+    success, message = await apply_nginx_config()
+    if not success:
+        # Rollback settings in DB
+        await save_panel_settings(
+            enabled=old_settings["enabled"],
+            domain=old_settings["domain"],
+            port=old_settings["port"],
+            cert_type=old_settings["cert_type"],
+            custom_cert=old_settings["custom_cert"],
+            custom_key=old_settings["custom_key"]
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ошибка Nginx: {message}. Настройки отменены."
+        )
+
+    # If Let's Encrypt is requested on an active domain, attempt issuance immediately
+    if payload.enabled and payload.cert_type == "letsencrypt" and clean_domain:
+        le_success, le_msg = await obtain_letsencrypt_certificate(clean_domain)
+        if le_success:
+            await apply_nginx_config()
+            return {
+                "success": True,
+                "message": f"Доверенный сертификат Let's Encrypt получен и применен! Теперь браузер подтверждает безопасное соединение."
+            }
+        else:
+            return {
+                "success": True,
+                "warning": True,
+                "message": f"Настройки сохранены (временный сертификат). Внимание: {le_msg}"
+            }
+
+    return {"success": True, "message": "Настройки домена панели успешно применены"}
+
+
+@app.post("/api/settings/panel-domain/issue-cert")
+@app.post("/api/settings/panel-domain/issue-cert/")
+async def api_issue_letsencrypt_cert(_: str = Depends(require_auth)):
+    panel_settings = await get_panel_settings()
+    domain = panel_settings.get("domain", "").strip().lower()
+    if not domain:
+        raise HTTPException(status_code=400, detail="Сначала укажите и сохраните домен панели")
+    
+    # Ensure port 80 ACME route is active in Nginx
+    await apply_nginx_config()
+
+    success, msg = await obtain_letsencrypt_certificate(domain)
+    if not success:
+        raise HTTPException(status_code=400, detail=msg)
+
+    # Save cert_type as letsencrypt
+    await save_panel_settings(
+        enabled=panel_settings["enabled"],
+        domain=domain,
+        port=panel_settings["port"],
+        cert_type="letsencrypt",
+        custom_cert="",
+        custom_key=""
+    )
+    await apply_nginx_config()
+    return {"success": True, "message": msg}
+
+
+# --- Backups and Telegram API Routes ---
+
+@app.get("/api/backups")
+@app.get("/api/backups/")
+async def api_list_backups(_: str = Depends(require_auth)):
+    backups = list_backups()
+    tg_config = await get_telegram_config()
+    return {
+        "backups": backups,
+        "telegram": tg_config
+    }
+
+@app.post("/api/backups/create")
+@app.post("/api/backups/create/")
+async def api_create_backup(payload: CreateBackupRequest = None, _: str = Depends(require_auth)):
+    note = payload.note if payload else ""
+    send_tg = payload.send_tg if payload else False
+    try:
+        result = await create_backup(note=note, send_tg=send_tg)
+        return {
+            "success": True,
+            "message": "Резервная копия успешно создана",
+            "backup": result
+        }
+    except Exception as e:
+        logger.exception("Failed to create backup")
+        raise HTTPException(status_code=500, detail=f"Ошибка создания бекапа: {str(e)}")
+
+@app.get("/api/backups/{filename}/download")
+async def api_download_backup(filename: str, _: str = Depends(require_auth)):
+    file_path = get_backup_file_path(filename)
+    if not file_path:
+        raise HTTPException(status_code=404, detail="Файл резервной копии не найден")
+    return FileResponse(
+        path=str(file_path),
+        filename=file_path.name,
+        media_type="application/zip"
+    )
+
+@app.post("/api/backups/{filename}/restore")
+async def api_restore_backup(filename: str, _: str = Depends(require_auth)):
+    file_path = get_backup_file_path(filename)
+    if not file_path:
+        raise HTTPException(status_code=404, detail="Файл резервной копии не найден")
+    try:
+        result = await restore_backup(file_path)
+        # Resync nodes in monitor
+        nodes = await get_all_nodes()
+        monitor.sync_nodes(nodes)
+        return result
+    except Exception as e:
+        logger.exception("Failed to restore backup")
+        raise HTTPException(status_code=400, detail=f"Ошибка при откате бекапа: {str(e)}")
+
+@app.post("/api/backups/{filename}/send-tg")
+async def api_send_backup_tg(filename: str, _: str = Depends(require_auth)):
+    try:
+        result = await send_backup_to_telegram(filename)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Ошибка отправки в Telegram: {str(e)}")
+
+@app.delete("/api/backups/{filename}")
+async def api_delete_backup(filename: str, _: str = Depends(require_auth)):
+    success = delete_backup_file(filename)
+    if not success:
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    return {"success": True, "message": "Резервная копия удалена"}
+
+@app.post("/api/backups/upload")
+async def api_upload_backup(file: UploadFile = File(...), restore_now: bool = Form(False), _: str = Depends(require_auth)):
+    if not file.filename.endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Поддерживаются только архивы .zip")
+    
+    clean_name = re.sub(r"[^a-zA-Z0-9_\-\.]", "_", file.filename)
+    dest_path = BACKUPS_DIR / clean_name
+    content = await file.read()
+    dest_path.write_bytes(content)
+
+    restore_msg = ""
+    if restore_now:
+        try:
+            restore_res = await restore_backup(dest_path)
+            nodes = await get_all_nodes()
+            monitor.sync_nodes(nodes)
+            restore_msg = f" и применена: {restore_res.get('message', '')}"
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Файл сохранен, но ошибка при восстановлении: {str(e)}")
+
+    return {"success": True, "message": f"Резервная копия '{clean_name}' загружена{restore_msg}"}
+
+@app.get("/api/settings/telegram")
+@app.get("/api/settings/telegram/")
+async def api_get_tg_settings(_: str = Depends(require_auth)):
+    return await get_telegram_config()
+
+@app.post("/api/settings/telegram")
+@app.post("/api/settings/telegram/")
+async def api_save_tg_settings(payload: TelegramSettingsRequest, _: str = Depends(require_auth)):
+    await save_telegram_config(
+        bot_token=payload.bot_token,
+        chat_id=payload.chat_id,
+        topic_id=payload.topic_id or "",
+        auto_backup=payload.auto_backup or False
+    )
+    return {"success": True, "message": "Настройки Telegram успешно сохранены"}
+
+@app.post("/api/settings/telegram/test")
+@app.post("/api/settings/telegram/test/")
+async def api_test_tg_settings(payload: TelegramSettingsRequest, _: str = Depends(require_auth)):
+    try:
+        res = await test_telegram_connection(
+            bot_token=payload.bot_token,
+            chat_id=payload.chat_id,
+            topic_id=payload.topic_id or ""
+        )
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))

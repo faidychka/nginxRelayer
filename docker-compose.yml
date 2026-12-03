@@ -1,0 +1,28 @@
+services:
+  relayer:
+    build: .
+    image: nginx-relayer:latest
+    container_name: nginx-relayer
+    restart: unless-stopped
+    # host network: nginx must own :443/:80 and the panel sees real host NICs
+    network_mode: host
+    # host PID namespace: process list / load in the "Server" panel shows the host
+    pid: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./data/letsencrypt:/etc/letsencrypt
+      - nginx-logs:/var/log/nginx
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,os;urllib.request.urlopen('http://127.0.0.1:'+os.getenv('APP_PORT','8000')+'/login',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  nginx-logs:
