@@ -832,6 +832,60 @@ async function saveStreamSettings(event) {
     }
 }
 
+// Telegram channel log: alerts and the daily report
+const TG_LOG_FIELDS = {
+    log_chat_id: 'tgLogChatInput', report_time: 'tgReportTimeInput', timezone: 'tgTimezoneInput',
+    notify_nodes: 'tgNotifyNodesInput', notify_panel: 'tgNotifyPanelInput', daily_report: 'tgDailyReportInput',
+};
+
+async function loadTgLogSettings() {
+    try {
+        const resp = await fetch('/api/settings/telegram/log');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        for (const [key, id] of Object.entries(TG_LOG_FIELDS)) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            if (el.type === 'checkbox') el.checked = !!data[key];
+            else el.value = data[key] ?? '';
+        }
+    } catch (e) {
+        console.error('Telegram log settings load error:', e);
+    }
+}
+
+async function postWithToast(url, payload, btn) {
+    if (btn) btn.disabled = true;
+    try {
+        const resp = await fetch(url, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            const detail = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join(', ') : data.detail;
+            showToast(detail || 'Ошибка', 'error');
+            return false;
+        }
+        showToast(data.message, 'success');
+        return true;
+    } catch (e) {
+        showToast('Сеть недоступна', 'error');
+        return false;
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function saveTgLogSettings(event) {
+    event.preventDefault();
+    const payload = {};
+    for (const [key, id] of Object.entries(TG_LOG_FIELDS)) {
+        const el = document.getElementById(id);
+        if (el) payload[key] = el.type === 'checkbox' ? el.checked : el.value.trim();
+    }
+    postWithToast('/api/settings/telegram/log', payload, document.getElementById('btnSaveTgLog'));
+}
+
 // ==============================================================================
 // BACKUP & TELEGRAM MANAGEMENT CONTROLLER
 // ==============================================================================
@@ -897,6 +951,7 @@ async function loadBackupsAndTelegram() {
 
 const SETTINGS_TABS = {
     'stream': { btn: 'tabSettingsStreamBtn', pane: 'paneSettingsStream' },
+    'telegram': { btn: 'tabSettingsTelegramBtn', pane: 'paneSettingsTelegram' },
     'theme': { btn: 'tabSettingsThemeBtn', pane: 'paneSettingsTheme' },
     'domain': { btn: 'tabSettingsDomainBtn', pane: 'paneSettingsDomain' },
     'backup': { btn: 'tabSettingsBackupBtn', pane: 'paneSettingsBackup' },
@@ -932,6 +987,9 @@ function switchSettingsTab(tabName) {
         loadPanelDomainSettings();
     } else if (tabName === 'backup') {
         loadBackupsAndTelegram();
+    } else if (tabName === 'telegram') {
+        loadBackupsAndTelegram();
+        loadTgLogSettings();
     }
 
     if (window.lucide) {
@@ -974,6 +1032,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const streamForm = document.getElementById('formStreamSettings');
     if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
+    const tgLogForm = document.getElementById('formTgLog');
+    if (tgLogForm) tgLogForm.addEventListener('submit', saveTgLogSettings);
+    const btnTgReport = document.getElementById('btnSendTgReport');
+    if (btnTgReport) btnTgReport.addEventListener('click', () => postWithToast('/api/settings/telegram/report', {}, btnTgReport));
     const streamAction = document.getElementById('streamDefaultAction');
     if (streamAction) streamAction.addEventListener('change', syncDefaultUpstreamField);
 

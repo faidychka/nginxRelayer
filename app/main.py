@@ -36,6 +36,8 @@ from app.database import (
 )
 from app.nginx_manager import apply_nginx_config, generate_nginx_config
 from app.monitor import monitor
+from app import notifier as notifier_mod
+from app.notifier import notifier, get_log_config, save_log_config, build_daily_report
 from app.sysstats import sysstats
 from app.auth import (
     create_session_token,
@@ -59,6 +61,7 @@ from app.ssl_manager import obtain_letsencrypt_certificate, check_domain_dns_res
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("nginx_relay")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines carry the bot token in the URL
 
 BASE_DIR = Path(__file__).resolve().parent
 # Cache-busting token so browsers pick up new JS/CSS after an update
@@ -78,9 +81,12 @@ async def cert_renewal_loop():
                 ok, msg = await obtain_letsencrypt_certificate(panel["domain"])
                 if ok:
                     await apply_nginx_config()
+                else:
+                    await notifier_mod.panel_event("Сертификат не продлился", f"{panel['domain']}: {msg}", ok=False)
                 logger.info(f"Certificate renewal check: {msg}")
-        except Exception:
+        except Exception as e:
             logger.exception("Certificate renewal failed")
+            await notifier_mod.panel_event("Сертификат не продлился", str(e), ok=False)
 
 
 @asynccontextmanager
@@ -96,11 +102,19 @@ async def lifespan(app: FastAPI):
     await monitor.init_metrics()
     monitor.start()
     renew_task = asyncio.create_task(cert_renewal_loop())
+    notifier.start(monitor)
+    nodes_now = await get_all_nodes()
+    await notifier_mod.panel_event(
+        "Панель запущена" if success else "Панель запущена, nginx с ошибкой",
+        f"Нод: {len(nodes_now)}, включено: {sum(1 for n in nodes_now if n['enabled'])}. nginx: {msg}",
+        ok=success,
+    )
 
     yield
 
     logger.info("Shutting down monitor...")
     renew_task.cancel()
+    await notifier.stop()
     await monitor.stop()
 
 app = FastAPI(title="Nginx SNI Relay Panel", lifespan=lifespan)
@@ -277,6 +291,7 @@ async def add_node(payload: NodeCreateRequest, _: str = Depends(require_auth)):
     nodes = await get_all_nodes()
     monitor.sync_nodes(nodes)
 
+    await notifier_mod.panel_event("Нода добавлена", f"{notifier_mod.flag(payload.country_code)} {payload.name.strip()} — {domain} → {upstream}:{payload.port}")
     return {"success": True, "message": "Сервер успешно добавлен", "node_id": node_id}
 
 @app.put("/api/nodes/{node_id}")
@@ -347,6 +362,7 @@ async def toggle_node_status(node_id: int, _: str = Depends(require_auth)):
     nodes = await get_all_nodes()
     monitor.sync_nodes(nodes)
 
+    await notifier_mod.panel_event("Нода выключена" if node["enabled"] else "Нода включена", f"{notifier_mod.flag(node['country_code'])} {node['name']} — {node['domain']}")
     return {"success": True, "message": "Статус локации изменён"}
 
 @app.delete("/api/nodes/{node_id}")
@@ -375,6 +391,7 @@ async def remove_node(node_id: int, _: str = Depends(require_auth)):
     nodes = await get_all_nodes()
     monitor.sync_nodes(nodes)
 
+    await notifier_mod.panel_event("Нода удалена", f"{notifier_mod.flag(node['country_code'])} {node['name']} — {node['domain']}")
     return {"success": True, "message": "Сервер удалён"}
 
 @app.get("/api/settings/stream")
@@ -619,6 +636,35 @@ async def api_save_tg_settings(payload: TelegramSettingsRequest, _: str = Depend
         auto_backup=payload.auto_backup or False
     )
     return {"success": True, "message": "Настройки Telegram успешно сохранены"}
+
+class TelegramLogRequest(BaseModel):
+    log_chat_id: str = Field("", max_length=80)
+    notify_nodes: bool = True
+    notify_panel: bool = True
+    daily_report: bool = True
+    report_time: str = Field("09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    timezone: str = Field("Europe/Moscow", max_length=64)
+
+@app.get("/api/settings/telegram/log")
+async def api_get_tg_log(_: str = Depends(require_auth)):
+    return await get_log_config()
+
+@app.post("/api/settings/telegram/log")
+async def api_save_tg_log(payload: TelegramLogRequest, _: str = Depends(require_auth)):
+    try:
+        await save_log_config(**payload.model_dump())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Неизвестный часовой пояс, пример: Europe/Moscow")
+    return {"success": True, "message": "Настройки логов сохранены"}
+
+@app.post("/api/settings/telegram/report")
+async def api_send_tg_report(_: str = Depends(require_auth)):
+    """Sends the report for the period so far without resetting the daily counters."""
+    try:
+        await notifier.send_now(await build_daily_report(monitor))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"success": True, "message": "Отчёт отправлен"}
 
 @app.post("/api/settings/telegram/test")
 @app.post("/api/settings/telegram/test/")

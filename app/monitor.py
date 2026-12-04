@@ -7,6 +7,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from app.config import NGINX_LOG_PATH, MONITOR_INTERVAL, LOG_MAX_BYTES
 from app.database import get_all_nodes, update_traffic_totals
 from app.sysstats import sysstats, HISTORY_POINTS
+from app import notifier as notifier_mod
 
 logger = logging.getLogger("nginx_relay.monitor")
 READ_CHUNK = 8 * 1024 * 1024  # max log bytes parsed per tick, rest is picked up next tick
@@ -36,6 +37,20 @@ class NodeMetrics:
         self.clients: Dict[str, List[int]] = {}
         self.delta_rx_since_last_db_save: int = 0
         self.delta_tx_since_last_db_save: int = 0
+        self.offline_since: Optional[float] = None  # first failed check of the current outage
+        self.alerted_down: bool = False
+        self.reset_day()
+
+    def reset_day(self):
+        """Counters for the daily Telegram report, cleared after each report."""
+        self.day_rx = self.day_tx = 0
+        self.day_sessions = self.day_errors = 0
+        self.day_clients: Dict[str, int] = {}
+        self.day_checks = self.day_checks_online = 0
+        self.day_ping_sum, self.day_ping_count = 0.0, 0
+        self.day_peak = 0.0
+        self.day_incidents = 0
+        self.day_downtime = 0.0
 
 class SystemMonitor:
     def __init__(self):
@@ -47,6 +62,12 @@ class SystemMonitor:
         self.task: Optional[asyncio.Task] = None
         self.last_tick_time: float = time.time()
         self.last_db_sync_time: float = time.time()
+        self.day_started: float = time.time()
+
+    def reset_day(self):
+        self.day_started = time.time()
+        for m in self.metrics.values():
+            m.reset_day()
 
     async def init_metrics(self):
         nodes = await get_all_nodes()
@@ -180,8 +201,12 @@ class SystemMonitor:
             m.total_sessions += 1
             m.total_session_seconds += session_time
             m.last_session_at = time.time()
+            m.day_sessions += 1
             if status_code != "200":
                 m.error_sessions += 1
+                m.day_errors += 1
+            if remote_addr in m.day_clients or len(m.day_clients) < MAX_TRACKED_IPS:
+                m.day_clients[remote_addr] = m.day_clients.get(remote_addr, 0) + bytes_sent + bytes_recv
             c = m.clients.get(remote_addr)
             if c is not None:
                 c[0] += 1
@@ -237,15 +262,31 @@ class SystemMonitor:
             if not node["enabled"]:
                 metric.status = "disabled"
                 metric.ping_ms = None
+                metric.offline_since, metric.alerted_down = None, False
             else:
                 metric.checks_total += 1
+                metric.day_checks += 1
                 if isinstance(res, tuple) and res[0]:
                     metric.checks_online += 1
+                    metric.day_checks_online += 1
                     metric.status = "online"
                     metric.ping_ms = res[1]
+                    metric.day_ping_sum += res[1]
+                    metric.day_ping_count += 1
+                    if metric.alerted_down:
+                        down_for = now - metric.offline_since
+                        metric.day_downtime += down_for
+                        await notifier_mod.node_up(node, down_for, res[1])
+                    metric.offline_since, metric.alerted_down = None, False
                 else:
                     metric.status = "offline"
                     metric.ping_ms = None
+                    if metric.offline_since is None:
+                        metric.offline_since = now
+                    elif not metric.alerted_down and now - metric.offline_since >= notifier_mod.DOWN_AFTER:
+                        metric.alerted_down = True
+                        metric.day_incidents += 1
+                        await notifier_mod.node_down(node, metric.offline_since)
 
             # Calculate traffic rates
             domain = node["domain"].lower()
@@ -265,6 +306,9 @@ class SystemMonitor:
 
             metric.total_rx += rx_bytes
             metric.total_tx += tx_bytes
+            metric.day_rx += rx_bytes
+            metric.day_tx += tx_bytes
+            metric.day_peak = max(metric.day_peak, metric.rx_speed + metric.tx_speed)
 
             metric.delta_rx_since_last_db_save += rx_bytes
             metric.delta_tx_since_last_db_save += tx_bytes
