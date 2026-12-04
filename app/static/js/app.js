@@ -892,14 +892,16 @@ async function loadBackupsAndTelegram() {
     }
 }
 
+const SETTINGS_TABS = {
+    'stream': { btn: 'tabSettingsStreamBtn', pane: 'paneSettingsStream' },
+    'theme': { btn: 'tabSettingsThemeBtn', pane: 'paneSettingsTheme' },
+    'domain': { btn: 'tabSettingsDomainBtn', pane: 'paneSettingsDomain' },
+    'backup': { btn: 'tabSettingsBackupBtn', pane: 'paneSettingsBackup' },
+    'nginx': { btn: 'tabSettingsNginxBtn', pane: 'paneSettingsNginx' }
+};
+
 function switchSettingsTab(tabName) {
-    const tabs = {
-        'stream': { btn: 'tabSettingsStreamBtn', pane: 'paneSettingsStream' },
-        'theme': { btn: 'tabSettingsThemeBtn', pane: 'paneSettingsTheme' },
-        'domain': { btn: 'tabSettingsDomainBtn', pane: 'paneSettingsDomain' },
-        'backup': { btn: 'tabSettingsBackupBtn', pane: 'paneSettingsBackup' },
-        'nginx': { btn: 'tabSettingsNginxBtn', pane: 'paneSettingsNginx' }
-    };
+    const tabs = SETTINGS_TABS;
 
     Object.keys(tabs).forEach(name => {
         const btn = document.getElementById(tabs[name].btn);
@@ -1032,15 +1034,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnCloseSettingsModalBtn) btnCloseSettingsModalBtn.addEventListener('click', closeSettingsModal);
 
     // Tab switcher navigation inside Settings Modal
-    const tabSettingsThemeBtn = document.getElementById('tabSettingsThemeBtn');
-    const tabSettingsDomainBtn = document.getElementById('tabSettingsDomainBtn');
-    const tabSettingsBackupBtn = document.getElementById('tabSettingsBackupBtn');
-    const tabSettingsNginxBtn = document.getElementById('tabSettingsNginxBtn');
-
-    if (tabSettingsThemeBtn) tabSettingsThemeBtn.addEventListener('click', () => switchSettingsTab('theme'));
-    if (tabSettingsDomainBtn) tabSettingsDomainBtn.addEventListener('click', () => switchSettingsTab('domain'));
-    if (tabSettingsBackupBtn) tabSettingsBackupBtn.addEventListener('click', () => switchSettingsTab('backup'));
-    if (tabSettingsNginxBtn) tabSettingsNginxBtn.addEventListener('click', () => switchSettingsTab('nginx'));
+    for (const [name, { btn }] of Object.entries(SETTINGS_TABS)) {
+        const el = document.getElementById(btn);
+        if (el) el.addEventListener('click', () => switchSettingsTab(name));
+    }
 
     // Backups & Telegram controls
     const btnCreateBackup = document.getElementById('btnCreateBackup');
