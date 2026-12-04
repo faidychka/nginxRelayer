@@ -663,7 +663,8 @@ function setPollInterval(ms, updateStorage = true) {
 // ==============================================================================
 
 function setTheme(themeName, updateStorage = true) {
-    const validThemes = ['dark', 'light', 'red-blue'];
+    const validThemes = ['dark', 'light', 'google', 'google-dark'];
+    if (themeName === 'red-blue') themeName = 'google-dark';
     const selected = validThemes.includes(themeName) ? themeName : 'dark';
     
     document.documentElement.setAttribute('data-theme', selected);
@@ -957,7 +958,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let initialTheme = 'dark';
     try {
         const storedTheme = localStorage.getItem('relay_theme');
-        if (storedTheme && ['dark', 'light', 'red-blue'].includes(storedTheme)) {
+        if (storedTheme && ['dark', 'light', 'google', 'google-dark', 'red-blue'].includes(storedTheme)) {
             initialTheme = storedTheme;
         }
     } catch (e) {}
@@ -1288,9 +1289,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (val) {
                 setTheme(val, true);
                 const themeNames = {
-                    'dark': 'тёмная',
-                    'light': 'светлая',
-                    'red-blue': 'приём и отдача'
+                    'dark': 'Аметист тёмная',
+                    'light': 'Аметист',
+                    'google': 'Google',
+                    'google-dark': 'Google тёмная'
                 };
                 showToast(`Тема: ${themeNames[val] || val}`);
             }

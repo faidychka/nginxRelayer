@@ -6,22 +6,21 @@
     <title>Вход · Nginx Relay</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&display=block" rel="stylesheet">
     <script>
-        try { const t = localStorage.getItem('relay_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+        try { let t = localStorage.getItem('relay_theme'); if (t === 'red-blue') t = 'google-dark'; if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
     </script>
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
     <style>
         body { display: flex; align-items: center; justify-content: center; padding: 16px; }
-        .login { --tf-bg: var(--card); position: relative; z-index: 1; width: 100%; max-width: 400px; padding: 40px 32px 24px; border-radius: 28px; }
-        .login .field + .field { margin-top: 24px; }
-        .login .error { margin-bottom: 24px; padding: 12px 16px; border-radius: 12px; background: var(--error-container); color: var(--on-error-container); display: flex; gap: 12px; align-items: center; }
+        .login { position: relative; z-index: 1; width: min(360px, 100%); padding: 32px; }
+        .login .field + .field { margin-top: 16px; }
+        .login .error { margin-bottom: 16px; padding: 10px 14px; border-radius: var(--r); background: var(--neg-soft); color: var(--neg); display: flex; gap: 10px; align-items: center; }
         .login-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; margin-bottom: 32px; }
         .login-head .logo-mark { width: 56px; height: 56px; border-radius: 16px; margin-bottom: 12px; }
         .login-head .logo-mark .msi { font-size: 32px; }
-        .login-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; font-size: 12px; color: var(--on-surface-variant); }
+        .login-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; font-size: 12px; color: var(--muted); }
     </style>
 </head>
 <body>
@@ -45,7 +44,7 @@
             <div class="field">
                 <div class="tf"><input type="password" id="password" name="password" required autocomplete="current-password" class="tf-input" placeholder=" "><label for="password">Пароль</label></div>
             </div>
-            <button type="submit" class="btn btn-primary w-full" style="margin-top:32px">Войти</button>
+            <button type="submit" class="btn btn-primary w-full" style="margin-top:24px">Войти</button>
         </form>
 
         <div class="login-foot">
