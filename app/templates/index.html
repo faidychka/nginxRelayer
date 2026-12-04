@@ -6,9 +6,10 @@
     <title>Nginx Relay</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
 </head>
 <body>
@@ -18,29 +19,29 @@
     <header class="topbar">
         <div class="wrap h-full flex items-center justify-between gap-4">
             <div class="flex items-center gap-3">
-                <div class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="logo-mark" aria-hidden="true"><span class="msi">alt_route</span></div>
                 <div>
-                    <div class="logo-name">Nginx Relay</div>
-                    <div class="flex items-center gap-2 text-xs t3">
+                    <div class="app-title">Nginx Relay</div>
+                    <div class="app-sub">
                         <span class="led led-on"></span>
                         <span>SNI-маршрутизация на <span class="mono t2" id="headerListenPort">:443</span></span>
                     </div>
                 </div>
             </div>
 
-            <div class="hidden sm:flex items-center gap-2">
-                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="credit" title="Telegram">@faidyy</a>
-                <button id="btnOpenSettingsModal" class="btn btn-secondary" title="Настройки">
-                    <i data-lucide="settings-2"></i>
+            <div class="flex items-center gap-1 sm:gap-2">
+                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="credit hidden sm:inline" title="Telegram">@faidyy</a>
+                <button id="btnOpenSettingsModal" class="btn btn-tonal btn-collapse" title="Настройки">
+                    <span class="msi">settings</span>
                     <span>Настройки</span>
                     <span id="headerSettingsDomainDot" class="hidden led led-on" title="Домен панели активен"></span>
                 </button>
-                <button id="btnOpenAddModal" class="btn btn-primary">
-                    <i data-lucide="plus"></i>
+                <button id="btnOpenAddModal" class="btn btn-primary hidden sm:inline-flex">
+                    <span class="msi">add</span>
                     <span>Добавить ноду</span>
                 </button>
-                <a href="/logout" class="btn btn-ghost btn-icon" title="Выйти">
-                    <i data-lucide="log-out"></i>
+                <a href="/logout" class="btn btn-icon" title="Выйти">
+                    <span class="msi">logout</span>
                 </a>
             </div>
         </div>
@@ -138,63 +139,54 @@
                     <p class="t3 text-sm mt-1">nginx читает SNI из ClientHello и пересылает TCP-поток на нужный сервер, не расшифровывая его</p>
                 </div>
                 <div class="seg" title="Частота обновления">
-                    <span class="seg-label"><span class="led led-on" id="pollingPulseDot"></span>Обновление</span>
-                    <button type="button" class="poll-interval-btn" data-interval="2500">2,5 с</button>
+                    <span class="seg-label"><span class="led led-on" id="pollingPulseDot"></span><span class="hidden sm:inline">Обновление</span></span>
+                    <div class="segmented"><button type="button" class="poll-interval-btn" data-interval="2500">2,5 с</button>
                     <button type="button" class="poll-interval-btn active" data-interval="30000">30 с</button>
-                    <button type="button" class="poll-interval-btn" data-interval="300000">5 мин</button>
+                    <button type="button" class="poll-interval-btn" data-interval="300000">5 мин</button></div>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="nodesContainer"></div>
 
             <div class="card empty" id="emptyState" style="display: none;">
-                <div class="route-demo mono"><span>клиент</span><i></i><span class="t1">:443</span><i></i><span>нода</span></div>
+                <div class="empty-icon"><span class="msi">dns</span></div>
                 <h3 class="h3">Пока нет ни одной ноды</h3>
                 <p class="t2 text-sm">Подключения сейчас закрывает заглушка <code>reject_backend</code>. Добавьте ноду, и nginx начнёт пересылать трафик</p>
-                <button id="btnEmptyAdd" class="btn btn-primary"><i data-lucide="plus"></i><span>Добавить ноду</span></button>
+                <button id="btnEmptyAdd" class="btn btn-primary"><span class="msi">add</span><span>Добавить ноду</span></button>
             </div>
         </section>
     </main>
 
-    <nav class="dock sm:hidden">
-        <button id="btnMobileAdd" class="btn btn-primary"><i data-lucide="plus"></i><span>Нода</span></button>
-        <button id="btnMobileSettings" class="btn btn-secondary"><i data-lucide="settings-2"></i><span>Настройки</span></button>
-        <a href="/logout" class="btn btn-ghost btn-icon" title="Выйти"><i data-lucide="log-out"></i></a>
-    </nav>
+    <button id="btnMobileAdd" class="fab sm:hidden"><span class="msi">add</span><span>Нода</span></button>
 
     <!-- Add node -->
     <div class="modal-overlay" id="addModal">
         <div class="modal-box">
             <div class="modal-head">
                 <h3 class="h3">Новая нода</h3>
-                <button class="btn btn-ghost btn-icon" id="btnCloseAddModal" title="Закрыть"><i data-lucide="x"></i></button>
+                <button class="btn btn-icon" id="btnCloseAddModal" title="Закрыть"><span class="msi">close</span></button>
             </div>
             <form id="formAddNode">
                 <div class="modal-body modal-scroll space-y-4">
                     <div class="field">
-                        <label for="nodeName">Название</label>
-                        <input type="text" id="nodeName" name="name" required maxlength="60" class="input" placeholder="Нидерланды, 10G">
+                        <div class="tf"><input type="text" id="nodeName" name="name" required maxlength="60" class="tf-input" placeholder="Нидерланды, 10G"><label for="nodeName">Название</label></div>
                     </div>
                     <div class="field">
-                        <label for="nodeDomain">SNI-домен</label>
-                        <input type="text" id="nodeDomain" name="domain" required maxlength="120" class="input mono" placeholder="nl.example.com">
+                        <div class="tf"><input type="text" id="nodeDomain" name="domain" required maxlength="120" class="tf-input mono" placeholder="nl.example.com"><label for="nodeDomain">SNI-домен</label></div>
                         <p class="hint">Имя из TLS ClientHello, по нему nginx выбирает ноду</p>
                     </div>
                     <div class="grid grid-cols-3 gap-3">
-                        <div class="field col-span-2">
-                            <label for="nodeUpstream">Хост назначения</label>
-                            <input type="text" id="nodeUpstream" name="upstream_host" class="input mono" placeholder="Пусто, если совпадает с доменом">
-                        </div>
-                        <div class="field">
-                            <label for="nodePort">Порт</label>
-                            <input type="number" id="nodePort" name="port" value="443" min="1" max="65535" required class="input mono">
-                        </div>
+                    <div class="field col-span-2">
+                        <div class="tf"><input type="text" id="nodeUpstream" name="upstream_host" class="tf-input mono" placeholder="Пусто, если совпадает с доменом"><label for="nodeUpstream">Хост назначения</label></div>
                     </div>
                     <div class="field">
-                        <label for="nodeCountry">Страна</label>
-                        <div class="flex items-center gap-2">
+                        <div class="tf"><input placeholder=" " type="number" id="nodePort" name="port" value="443" min="1" max="65535" required class="tf-input mono"><label for="nodePort">Порт</label></div>
+                    </div>
+                    </div>
+                    <div class="field">
+                        <div class="flag-row">
                             <div id="flagPreviewBox" class="flag-box"><img src="https://flagcdn.com/w80/nl.png" width="24" height="16" alt=""></div>
-                            <input type="text" id="nodeCountry" name="country_code" value="NL" maxlength="10" class="input mono uppercase" placeholder="NL, DE, US">
+                            <div class="tf"><input type="text" id="nodeCountry" name="country_code" value="NL" maxlength="10" class="tf-input mono uppercase" placeholder="NL, DE, US"><label for="nodeCountry">Страна</label></div>
                         </div>
                         <div class="flag-grid">
                             <button type="button" class="flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="16" height="11" alt="">NL</button>
@@ -217,10 +209,10 @@
                             <button type="button" class="flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="16" height="11" alt="">IS</button>
                         </div>
                     </div>
-                    <p class="note"><i data-lucide="info"></i><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
+                    <p class="note"><span class="msi">info</span><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
                 </div>
                 <div class="modal-foot">
-                    <button type="button" class="btn btn-secondary" id="btnCancelAdd">Отмена</button>
+                    <button type="button" class="btn btn-text" id="btnCancelAdd">Отмена</button>
                     <button type="submit" class="btn btn-primary" id="btnSubmitAdd">Добавить и применить</button>
                 </div>
             </form>
@@ -232,7 +224,7 @@
         <div class="modal-box modal-lg">
             <div class="modal-head">
                 <h3 class="h3">Настройки</h3>
-                <button class="btn btn-ghost btn-icon" id="btnCloseSettingsModal" title="Закрыть"><i data-lucide="x"></i></button>
+                <button class="btn btn-icon" id="btnCloseSettingsModal" title="Закрыть"><span class="msi">close</span></button>
             </div>
 
             <div class="tabs">
@@ -251,18 +243,15 @@
                             <div class="group-title">Приём</div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div class="field">
-                                    <label for="streamListenPort">Порт</label>
-                                    <div class="input-unit"><input type="number" id="streamListenPort" min="1" max="65535" required class="input mono"></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamListenPort" min="1" max="65535" required class="tf-input mono"><label for="streamListenPort">Порт</label></div>
                                     <p class="hint">Где nginx слушает TLS</p>
                                 </div>
                                 <div class="field">
-                                    <label for="streamWorkerConnections">Соединений на воркер</label>
-                                    <div class="input-unit"><input type="number" id="streamWorkerConnections" min="256" max="262144" required class="input mono"></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamWorkerConnections" min="256" max="262144" required class="tf-input mono"><label for="streamWorkerConnections">Соединений на воркер</label></div>
                                     <p class="hint">worker_connections</p>
                                 </div>
                                 <div class="field">
-                                    <label for="streamLimitConn">Лимит на IP</label>
-                                    <div class="input-unit"><input type="number" id="streamLimitConn" min="0" max="100000" required class="input mono"></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamLimitConn" min="0" max="100000" required class="tf-input mono"><label for="streamLimitConn">Лимит на IP</label></div>
                                     <p class="hint">0 — без ограничения</p>
                                 </div>
                             </div>
@@ -272,18 +261,15 @@
                             <div class="group-title">Таймауты</div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div class="field">
-                                    <label for="streamConnectTimeout">Подключение к ноде</label>
-                                    <div class="input-unit"><input type="number" id="streamConnectTimeout" min="1" max="300" required class="input mono"><span class="unit">с</span></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamConnectTimeout" min="1" max="300" required class="tf-input mono"><label for="streamConnectTimeout">Подключение к ноде</label><span class="tf-suffix">с</span></div>
                                     <p class="hint">proxy_connect_timeout</p>
                                 </div>
                                 <div class="field">
-                                    <label for="streamProxyTimeout">Простой сессии</label>
-                                    <div class="input-unit"><input type="number" id="streamProxyTimeout" min="10" max="604800" required class="input mono"><span class="unit">с</span></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamProxyTimeout" min="10" max="604800" required class="tf-input mono"><label for="streamProxyTimeout">Простой сессии</label><span class="tf-suffix">с</span></div>
                                     <p class="hint">proxy_timeout, 3600 — час</p>
                                 </div>
                                 <div class="field">
-                                    <label for="streamPrereadTimeout">Чтение ClientHello</label>
-                                    <div class="input-unit"><input type="number" id="streamPrereadTimeout" min="1" max="300" required class="input mono"><span class="unit">с</span></div>
+                                    <div class="tf"><input placeholder=" " type="number" id="streamPrereadTimeout" min="1" max="300" required class="tf-input mono"><label for="streamPrereadTimeout">Чтение ClientHello</label><span class="tf-suffix">с</span></div>
                                     <p class="hint">preread_timeout</p>
                                 </div>
                             </div>
@@ -293,15 +279,13 @@
                             <div class="group-title">Неизвестный SNI</div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div class="field">
-                                    <label for="streamDefaultAction">Что делать</label>
-                                    <select id="streamDefaultAction" class="input">
+                                    <div class="tf"><select id="streamDefaultAction" class="tf-input">
                                         <option value="reject">Закрыть соединение</option>
-                                        <option value="upstream">Отправить на резервный сервер</option>
-                                    </select>
+                                        <option value="upstream">На резервный сервер</option>
+                                    </select><label for="streamDefaultAction">Что делать</label><span class="msi tf-select-icon">arrow_drop_down</span></div>
                                 </div>
                                 <div class="field sm:col-span-2">
-                                    <label for="streamDefaultUpstream">Резервный сервер</label>
-                                    <input type="text" id="streamDefaultUpstream" maxlength="120" class="input mono" placeholder="127.0.0.1:8443">
+                                    <div class="tf"><input type="text" id="streamDefaultUpstream" maxlength="120" class="tf-input mono" placeholder="127.0.0.1:8443"><label for="streamDefaultUpstream">Резервный сервер</label></div>
                                     <p class="hint">host:port, например сайт-заглушка, чтобы порт выглядел как обычный HTTPS</p>
                                 </div>
                             </div>
@@ -349,24 +333,22 @@
 
                         <div class="grid grid-cols-3 gap-3">
                             <div class="field col-span-2">
-                                <label for="panelDomainInput">Домен</label>
-                                <input type="text" id="panelDomainInput" name="domain" placeholder="panel.example.com" maxlength="120" class="input mono">
+                                <div class="tf"><input type="text" id="panelDomainInput" name="domain" placeholder="panel.example.com" maxlength="120" class="tf-input mono"><label for="panelDomainInput">Домен</label></div>
                             </div>
                             <div class="field">
-                                <label for="panelPortInput">Порт</label>
-                                <input type="number" id="panelPortInput" name="port" value="443" min="1" max="65535" required class="input mono">
+                                <div class="tf"><input placeholder=" " type="number" id="panelPortInput" name="port" value="443" min="1" max="65535" required class="tf-input mono"><label for="panelPortInput">Порт</label></div>
                             </div>
                         </div>
 
                         <div id="panelUrlPreviewCard" class="well flex items-center justify-between gap-3">
                             <a id="panelPreviewLink" href="#" target="_blank" rel="noopener noreferrer" class="link mono truncate"><span id="panelPreviewUrl">https://…:443</span></a>
-                            <button type="button" id="btnCopyPanelUrl" class="btn btn-ghost btn-sm"><i data-lucide="copy"></i><span>Копировать</span></button>
+                            <button type="button" id="btnCopyPanelUrl" class="btn btn-ghost btn-sm"><span class="msi">content_copy</span><span>Копировать</span></button>
                         </div>
 
                         <div class="field">
                             <div class="flex items-center justify-between gap-3">
-                                <label>Сертификат</label>
-                                <button type="button" id="btnIssueLetsEncrypt" class="btn btn-secondary btn-sm"><i data-lucide="shield-check"></i><span>Выпустить Let's Encrypt</span></button>
+                                <span class="label-l">Сертификат</span>
+                                <button type="button" id="btnIssueLetsEncrypt" class="btn btn-secondary btn-sm"><span class="msi">verified_user</span><span>Выпустить Let's Encrypt</span></button>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <label class="choice">
@@ -386,12 +368,10 @@
 
                         <div id="customCertContainer" class="hidden space-y-3">
                             <div class="field">
-                                <label for="customCertInput">Сертификат (fullchain)</label>
-                                <textarea id="customCertInput" name="custom_cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="input mono"></textarea>
+                                <div class="tf"><textarea id="customCertInput" name="custom_cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----" class="tf-input mono"></textarea><label for="customCertInput">Сертификат (fullchain)</label></div>
                             </div>
                             <div class="field">
-                                <label for="customKeyInput">Закрытый ключ</label>
-                                <textarea id="customKeyInput" name="custom_key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----" class="input mono"></textarea>
+                                <div class="tf"><textarea id="customKeyInput" name="custom_key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----" class="tf-input mono"></textarea><label for="customKeyInput">Закрытый ключ</label></div>
                             </div>
                         </div>
 
@@ -410,9 +390,9 @@
                 <div id="paneSettingsBackup" class="tab-pane hidden space-y-6">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
-                            <button type="button" id="btnCreateBackup" class="btn btn-primary"><i data-lucide="plus"></i><span>Создать бекап</span></button>
+                            <button type="button" id="btnCreateBackup" class="btn btn-primary"><span class="msi">add</span><span>Создать бекап</span></button>
                             <label class="btn btn-secondary" title="Загрузить архив с компьютера">
-                                <i data-lucide="upload"></i><span>Загрузить .zip</span>
+                                <span class="msi">upload</span><span>Загрузить .zip</span>
                                 <input type="file" id="fileBackupUpload" accept=".zip" class="hidden">
                             </label>
                         </div>
@@ -422,7 +402,7 @@
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <div class="group-title flush">Архивы <span class="mono t3" id="backupCountBadge">0</span></div>
-                            <button type="button" id="btnRefreshBackups" class="btn btn-ghost btn-sm"><i data-lucide="refresh-cw"></i><span>Обновить</span></button>
+                            <button type="button" id="btnRefreshBackups" class="btn btn-ghost btn-sm"><span class="msi">refresh</span><span>Обновить</span></button>
                         </div>
                         <div id="backupListContainer" class="list max-h-[320px] overflow-y-auto"></div>
                         <div id="backupEmptyState" class="hidden well text-center t3 text-sm">Архивов пока нет</div>
@@ -432,17 +412,14 @@
                         <div class="group-title">Telegram</div>
                         <div class="space-y-3">
                             <div class="field">
-                                <label for="tgBotTokenInput">Токен бота</label>
-                                <input type="text" id="tgBotTokenInput" placeholder="123456789:ABC…" class="input mono">
+                                <div class="tf"><input type="text" id="tgBotTokenInput" placeholder="123456789:ABC…" class="tf-input mono"><label for="tgBotTokenInput">Токен бота</label></div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div class="field">
-                                    <label for="tgChatIdInput">Chat ID</label>
-                                    <input type="text" id="tgChatIdInput" placeholder="-100123456789" class="input mono">
+                                    <div class="tf"><input type="text" id="tgChatIdInput" placeholder="-100123456789" class="tf-input mono"><label for="tgChatIdInput">Chat ID</label></div>
                                 </div>
                                 <div class="field">
-                                    <label for="tgTopicIdInput">ID топика <span class="t3">необязательно</span></label>
-                                    <input type="text" id="tgTopicIdInput" placeholder="Для супергрупп с темами" class="input mono">
+                                    <div class="tf"><input type="text" id="tgTopicIdInput" placeholder="Для супергрупп с темами" class="tf-input mono"><label for="tgTopicIdInput">ID топика <span class="t3">необязательно</span></label></div>
                                 </div>
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -460,8 +437,8 @@
                     <div class="flex items-center justify-between gap-3">
                         <span class="mono t3 text-xs">/etc/nginx/nginx.conf</span>
                         <div class="flex items-center gap-2">
-                            <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshConfig"><i data-lucide="refresh-cw"></i><span>Обновить</span></button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyConfig"><i data-lucide="copy"></i><span>Копировать</span></button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshConfig"><span class="msi">refresh</span><span>Обновить</span></button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyConfig"><span class="msi">content_copy</span><span>Копировать</span></button>
                         </div>
                     </div>
                     <pre class="code"><code id="configCodeContent">Загрузка…</code></pre>
@@ -470,15 +447,15 @@
                 <div id="paneSettingsTheme" class="tab-pane active space-y-6">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <button type="button" class="theme-card active" data-theme-val="dark">
-                            <span class="theme-swatch" style="--a:#141415;--b:#232325;--c:#4ea8de;--d:#8b8b90"></span>
-                            <span class="t1">Графит</span><span class="hint">Тёмная, по умолчанию</span>
+                            <span class="theme-swatch" style="--a:#1e1f20;--c:#a8c7fa;--d:#444746"></span>
+                            <span class="t1">Тёмная</span><span class="hint">По умолчанию</span>
                         </button>
                         <button type="button" class="theme-card" data-theme-val="light">
-                            <span class="theme-swatch" style="--a:#fafafa;--b:#e8e8ea;--c:#1f6fb2;--d:#737373"></span>
+                            <span class="theme-swatch" style="--a:#f0f4f9;--c:#0b57d0;--d:#c4c7c5"></span>
                             <span class="t1">Светлая</span><span class="hint">Для дневной работы</span>
                         </button>
                         <button type="button" class="theme-card" data-theme-val="red-blue">
-                            <span class="theme-swatch" style="--a:#0b0d14;--b:#1a1e28;--c:#4ea8de;--d:#e5484d"></span>
+                            <span class="theme-swatch" style="--a:#1e1f20;--c:#a8c7fa;--d:#f28b82"></span>
                             <span class="t1">Приём и отдача</span><span class="hint">Отдача красным на графиках</span>
                         </button>
                     </div>
@@ -494,7 +471,7 @@
             </div>
 
             <div class="modal-foot">
-                <button type="button" class="btn btn-secondary" id="btnCloseSettingsModalBtn">Закрыть</button>
+                <button type="button" class="btn btn-text" id="btnCloseSettingsModalBtn">Закрыть</button>
             </div>
         </div>
     </div>
@@ -503,13 +480,13 @@
         <div class="modal-box modal-sm">
             <div class="modal-head">
                 <h3 class="h3">Убрать подпись @faidyy</h3>
-                <button class="btn btn-ghost btn-icon" id="btnCloseAdFreeModal" title="Закрыть"><i data-lucide="x"></i></button>
+                <button class="btn btn-icon" id="btnCloseAdFreeModal" title="Закрыть"><span class="msi">close</span></button>
             </div>
             <div class="modal-body space-y-4">
                 <div class="flex items-baseline gap-2"><span class="stat-value">$200</span><span class="t3 text-sm">один раз</span></div>
                 <p class="t2 text-sm">Подпись автора исчезнет с фона панели</p>
                 <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" id="btnPayAdFree" class="btn btn-primary w-full">Написать автору</a>
-                <button type="button" class="btn btn-ghost w-full" id="btnCancelAdFree">Оставить как есть</button>
+                <button type="button" class="btn btn-text w-full" id="btnCancelAdFree">Оставить как есть</button>
             </div>
         </div>
     </div>
@@ -529,7 +506,7 @@
                         </div>
                     </div>
                 </div>
-                <button class="btn btn-ghost btn-icon" id="btnCloseDetailsModal" title="Закрыть"><i data-lucide="x"></i></button>
+                <button class="btn btn-icon" id="btnCloseDetailsModal" title="Закрыть"><span class="msi">close</span></button>
             </div>
 
             <div class="tabs">
@@ -588,29 +565,24 @@
                     <input type="hidden" id="editNodeId" name="node_id">
                     <div class="space-y-4">
                     <div class="field">
-                        <label for="editNodeName">Название</label>
-                        <input type="text" id="editNodeName" name="name" required maxlength="60" class="input">
+                        <div class="tf"><input placeholder=" " type="text" id="editNodeName" name="name" required maxlength="60" class="tf-input"><label for="editNodeName">Название</label></div>
                     </div>
                     <div class="field">
-                        <label for="editNodeDomain">SNI-домен</label>
-                        <input type="text" id="editNodeDomain" name="domain" required maxlength="120" class="input mono">
+                        <div class="tf"><input placeholder=" " type="text" id="editNodeDomain" name="domain" required maxlength="120" class="tf-input mono"><label for="editNodeDomain">SNI-домен</label></div>
                         <p class="hint">Имя из TLS ClientHello, по нему nginx выбирает ноду</p>
                     </div>
                     <div class="grid grid-cols-3 gap-3">
-                        <div class="field col-span-2">
-                            <label for="editNodeUpstream">Хост назначения</label>
-                            <input type="text" id="editNodeUpstream" name="upstream_host" class="input mono">
-                        </div>
-                        <div class="field">
-                            <label for="editNodePort">Порт</label>
-                            <input type="number" id="editNodePort" name="port" min="1" max="65535" required class="input mono">
-                        </div>
+                    <div class="field col-span-2">
+                        <div class="tf"><input placeholder=" " type="text" id="editNodeUpstream" name="upstream_host" class="tf-input mono"><label for="editNodeUpstream">Хост назначения</label></div>
                     </div>
                     <div class="field">
-                        <label for="editNodeCountry">Страна</label>
-                        <div class="flex items-center gap-2">
+                        <div class="tf"><input placeholder=" " type="number" id="editNodePort" name="port" min="1" max="65535" required class="tf-input mono"><label for="editNodePort">Порт</label></div>
+                    </div>
+                    </div>
+                    <div class="field">
+                        <div class="flag-row">
                             <div id="editFlagPreviewBox" class="flag-box"></div>
-                            <input type="text" id="editNodeCountry" name="country_code" maxlength="10" class="input mono uppercase">
+                            <div class="tf"><input placeholder=" " type="text" id="editNodeCountry" name="country_code" maxlength="10" class="tf-input mono uppercase"><label for="editNodeCountry">Страна</label></div>
                         </div>
                         <div class="flag-grid">
                             <button type="button" class="flag-chip edit-flag-chip" data-flag="NL"><img src="https://flagcdn.com/w40/nl.png" width="16" height="11" alt="">NL</button>
@@ -633,10 +605,10 @@
                             <button type="button" class="flag-chip edit-flag-chip" data-flag="IS"><img src="https://flagcdn.com/w40/is.png" width="16" height="11" alt="">IS</button>
                         </div>
                     </div>
-                    <p class="note"><i data-lucide="info"></i><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
+                    <p class="note"><span class="msi">info</span><span>Перед применением конфиг проверяется <code>nginx -t</code>, при ошибке изменения откатываются</span></p>
                     </div>
                     <div class="flex items-center justify-end gap-2 mt-6">
-                        <button type="button" class="btn btn-secondary" id="btnCancelEdit">Отмена</button>
+                        <button type="button" class="btn btn-text" id="btnCancelEdit">Отмена</button>
                         <button type="submit" class="btn btn-primary" id="btnSubmitEditNode">Сохранить</button>
                     </div>
                 </form>
@@ -647,5 +619,6 @@
     <div class="toasts" id="toastContainer"></div>
 
     <script src="/static/js/app.js?v={{ asset_version }}"></script>
+    <script src="/static/js/m3.js?v={{ asset_version }}"></script>
 </body>
 </html>

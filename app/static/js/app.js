@@ -30,7 +30,7 @@ function renderFlagHtml(countryCodeOrEmoji, size = 'normal') {
         return `<img src="https://flagcdn.com/w80/${code}.png" srcset="https://flagcdn.com/w160/${code}.png 2x" width="${w}" height="${h}" alt="${code.toUpperCase()}" class="flag-img" onerror="this.replaceWith(document.createTextNode('${code.toUpperCase()}'))">`;
     }
     const label = escapeHtml((countryCodeOrEmoji || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase());
-    return label ? `<span class="mono t3" style="font-size:11px">${label}</span>` : '<i data-lucide="globe"></i>';
+    return label ? `<span class="mono t3" style="font-size:11px">${label}</span>` : '<span class="msi">public</span>';
 }
 
 // Helper: Format bytes to human readable string (KB, MB, GB, TB)
@@ -153,9 +153,9 @@ function renderNodes(nodes) {
             <div class="node-foot">
                 <span class="node-total">${formatBytes(node.total_rx + node.total_tx)} всего</span>
                 <div class="flex items-center gap-1">
-                    <button class="btn btn-ghost btn-sm btn-toggle" data-id="${node.id}">${node.enabled ? 'Отключить' : 'Включить'}</button>
-                    <button class="btn btn-ghost btn-sm btn-icon btn-danger btn-delete" data-id="${node.id}" data-name="${escapeHtml(node.name)}" title="Удалить"><i data-lucide="trash-2"></i></button>
-                    <button class="btn btn-secondary btn-sm btn-details" data-id="${node.id}">Подробнее</button>
+                    <button class="btn btn-text btn-sm btn-toggle" data-id="${node.id}">${node.enabled ? 'Отключить' : 'Включить'}</button>
+                    <button class="btn btn-icon btn-danger btn-delete" data-id="${node.id}" data-name="${escapeHtml(node.name)}" title="Удалить"><span class="msi">delete</span></button>
+                    <button class="btn btn-tonal btn-sm btn-details" data-id="${node.id}">Подробнее</button>
                 </div>
             </div>
         </div>`;
@@ -264,6 +264,8 @@ function usageColor(pct) {
 // Generic time-series chart: series = [{key, color, fill}], opts = {max, floor, fmt, grid, empty, lineWidth}
 function drawSeriesChart(canvas, history, series, opts = {}) {
     if (!canvas) return;
+    // Hidden canvas (dialog still opening) has no size yet: draw on the next frame instead of stretching a 300px bitmap
+    if (!canvas.offsetWidth) { requestAnimationFrame(() => { if (canvas.offsetWidth) drawSeriesChart(canvas, history, series, opts); }); return; }
     const ctx = canvas.getContext('2d');
     const ratio = window.devicePixelRatio || 1;
     const width = canvas.width = (canvas.offsetWidth || 300) * ratio;
@@ -875,10 +877,10 @@ async function loadBackupsAndTelegram() {
                         <div class="mono t3 truncate" style="font-size:12px;margin-top:2px">${escapeHtml(b.created_at)} · ${escapeHtml(b.size_formatted)} · ${b.nodes_count} нод</div>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                        <button type="button" class="btn-restore-backup btn btn-secondary btn-sm" data-filename="${escapeHtml(b.filename)}" title="Восстановить эту версию"><i data-lucide="rotate-ccw"></i><span>Восстановить</span></button>
-                        <a href="/api/backups/${encodeURIComponent(b.filename)}/download" class="btn btn-ghost btn-sm btn-icon" title="Скачать"><i data-lucide="download"></i></a>
-                        <button type="button" class="btn-send-tg-backup btn btn-ghost btn-sm btn-icon" data-filename="${escapeHtml(b.filename)}" title="Отправить в Telegram"><i data-lucide="send"></i></button>
-                        <button type="button" class="btn-delete-backup btn btn-ghost btn-sm btn-icon btn-danger" data-filename="${escapeHtml(b.filename)}" title="Удалить"><i data-lucide="trash-2"></i></button>
+                        <button type="button" class="btn-restore-backup btn btn-secondary btn-sm" data-filename="${escapeHtml(b.filename)}" title="Восстановить эту версию"><span class="msi">restore</span><span>Восстановить</span></button>
+                        <a href="/api/backups/${encodeURIComponent(b.filename)}/download" class="btn btn-icon" title="Скачать"><span class="msi">download</span></a>
+                        <button type="button" class="btn-send-tg-backup btn btn-icon" data-filename="${escapeHtml(b.filename)}" title="Отправить в Telegram"><span class="msi">send</span></button>
+                        <button type="button" class="btn-delete-backup btn btn-icon btn-danger" data-filename="${escapeHtml(b.filename)}" title="Удалить"><span class="msi">delete</span></button>
                     </div>
                 </div>
             `).join('');
@@ -1286,11 +1288,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (val) {
                 setTheme(val, true);
                 const themeNames = {
-                    'dark': 'Черно-белый (Dark OLED)',
-                    'light': 'Белый-черный (Studio Light)',
-                    'red-blue': 'Красно-синий (Cyber Bi-Color)'
+                    'dark': 'тёмная',
+                    'light': 'светлая',
+                    'red-blue': 'приём и отдача'
                 };
-                showToast(`Тема оформлена: ${themeNames[val] || val}`);
+                showToast(`Тема: ${themeNames[val] || val}`);
             }
         });
     });
