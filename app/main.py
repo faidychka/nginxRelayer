@@ -55,7 +55,11 @@ from app.backup_manager import (
     get_telegram_config,
     save_telegram_config,
     test_telegram_connection,
-    send_backup_to_telegram
+    send_backup_to_telegram,
+    get_backup_schedule,
+    save_backup_schedule,
+    auto_backup_loop,
+    AUTO_INTERVALS,
 )
 from app.ssl_manager import obtain_letsencrypt_certificate, check_domain_dns_resolves
 
@@ -102,6 +106,7 @@ async def lifespan(app: FastAPI):
     await monitor.init_metrics()
     monitor.start()
     renew_task = asyncio.create_task(cert_renewal_loop())
+    backup_task = asyncio.create_task(auto_backup_loop())
     notifier.start(monitor)
     nodes_now = await get_all_nodes()
     await notifier_mod.panel_event(
@@ -114,6 +119,7 @@ async def lifespan(app: FastAPI):
 
     logger.info("Shutting down monitor...")
     renew_task.cancel()
+    backup_task.cancel()
     await notifier.stop()
     await monitor.stop()
 
@@ -557,6 +563,29 @@ async def api_create_backup(payload: CreateBackupRequest = None, _: str = Depend
     except Exception as e:
         logger.exception("Failed to create backup")
         raise HTTPException(status_code=500, detail=f"Ошибка создания бекапа: {str(e)}")
+
+class BackupScheduleRequest(BaseModel):
+    enabled: bool = False
+    time: str = Field("03:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    interval_h: int = 24
+    keep: int = Field(14, ge=0, le=1000)
+    timezone: str = Field("Europe/Moscow", max_length=64)
+
+@app.get("/api/backups/schedule")
+async def api_get_backup_schedule(_: str = Depends(require_auth)):
+    return await get_backup_schedule()
+
+@app.post("/api/backups/schedule")
+async def api_save_backup_schedule(payload: BackupScheduleRequest, _: str = Depends(require_auth)):
+    if payload.interval_h not in AUTO_INTERVALS:
+        raise HTTPException(status_code=400, detail="Недопустимый интервал")
+    try:
+        await save_backup_schedule(**payload.model_dump())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Неизвестный часовой пояс, пример: Europe/Moscow")
+    cfg = await get_backup_schedule()
+    msg = f"Автобекапы включены, следующий: {cfg['next_run']}" if cfg["enabled"] else "Автобекапы выключены"
+    return {"success": True, "message": msg, "schedule": cfg}
 
 @app.get("/api/backups/{filename}/download")
 async def api_download_backup(filename: str, _: str = Depends(require_auth)):

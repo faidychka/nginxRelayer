@@ -886,6 +886,46 @@ function saveTgLogSettings(event) {
     postWithToast('/api/settings/telegram/log', payload, document.getElementById('btnSaveTgLog'));
 }
 
+const BK_FIELDS = { enabled: 'bkAutoInput', time: 'bkTimeInput', interval_h: 'bkIntervalInput', keep: 'bkKeepInput', timezone: 'bkTimezoneInput' };
+
+function renderBackupSchedule(data) {
+    for (const [key, id] of Object.entries(BK_FIELDS)) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.type === 'checkbox') el.checked = !!data[key];
+        else el.value = data[key] ?? '';
+    }
+    const status = document.getElementById('bkScheduleStatus');
+    if (status) {
+        const last = data.last_run ? `последний ${data.last_run}` : 'ещё не было';
+        status.textContent = data.enabled ? `Следующий ${data.next_run} · ${last}` : `Выключено · ${last}`;
+    }
+}
+
+async function loadBackupSchedule() {
+    try {
+        const resp = await fetch('/api/backups/schedule');
+        if (resp.ok) renderBackupSchedule(await resp.json());
+    } catch (e) {
+        console.error('Backup schedule load error:', e);
+    }
+}
+
+async function saveBackupSchedule(event) {
+    event.preventDefault();
+    const payload = {};
+    for (const [key, id] of Object.entries(BK_FIELDS)) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.type === 'checkbox') payload[key] = el.checked;
+        else if (key === 'interval_h' || key === 'keep') payload[key] = parseInt(el.value, 10) || 0;
+        else payload[key] = el.value.trim();
+    }
+    if (await postWithToast('/api/backups/schedule', payload, document.getElementById('btnSaveBackupSchedule'))) {
+        loadBackupSchedule();
+    }
+}
+
 // ==============================================================================
 // BACKUP & TELEGRAM MANAGEMENT CONTROLLER
 // ==============================================================================
@@ -987,6 +1027,7 @@ function switchSettingsTab(tabName) {
         loadPanelDomainSettings();
     } else if (tabName === 'backup') {
         loadBackupsAndTelegram();
+        loadBackupSchedule();
     } else if (tabName === 'telegram') {
         loadBackupsAndTelegram();
         loadTgLogSettings();
@@ -1032,6 +1073,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const streamForm = document.getElementById('formStreamSettings');
     if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
+    const bkForm = document.getElementById('formBackupSchedule');
+    if (bkForm) bkForm.addEventListener('submit', saveBackupSchedule);
     const tgLogForm = document.getElementById('formTgLog');
     if (tgLogForm) tgLogForm.addEventListener('submit', saveTgLogSettings);
     const btnTgReport = document.getElementById('btnSendTgReport');

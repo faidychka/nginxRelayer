@@ -1,5 +1,7 @@
 import os
 import re
+import asyncio
+import logging
 import json
 import time
 import zipfile
@@ -8,7 +10,8 @@ import aiosqlite
 import httpx
 from pathlib import Path
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.config import BASE_DIR, DB_PATH, NGINX_CONF_PATH, SSL_DIR, PANEL_CERT_PATH, PANEL_KEY_PATH
 from app.database import get_setting, set_setting, get_all_nodes, get_panel_settings
@@ -16,6 +19,9 @@ from app.nginx_manager import apply_nginx_config
 
 BACKUPS_DIR = BASE_DIR / "data" / "backups"
 BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+AUTO_PREFIX = "relay_backup_auto_"
+AUTO_INTERVALS = (1, 3, 6, 12, 24, 48, 72, 168)
+logger = logging.getLogger("nginx_relay")
 
 def _format_size(size_bytes: int) -> str:
     if size_bytes < 1024:
@@ -82,10 +88,10 @@ async def test_telegram_connection(bot_token: str, chat_id: str, topic_id: str =
 
     return {"success": True, "message": "Тестовое сообщение успешно отправлено в Telegram"}
 
-async def create_backup(note: str = "", send_tg: bool = False) -> Dict[str, Any]:
+async def create_backup(note: str = "", send_tg: bool = False, auto: bool = False) -> Dict[str, Any]:
     now_dt = datetime.now()
     timestamp_str = now_dt.strftime("%Y-%m-%d_%H-%M-%S")
-    backup_filename = f"relay_backup_{timestamp_str}.zip"
+    backup_filename = f"{AUTO_PREFIX if auto else 'relay_backup_'}{timestamp_str}.zip"
     backup_path = BACKUPS_DIR / backup_filename
 
     nodes = await get_all_nodes()
@@ -321,3 +327,80 @@ async def send_backup_to_telegram(filename: str) -> Dict[str, Any]:
             raise ValueError(f"Ошибка Telegram API: {err_desc}")
 
     return {"success": True, "message": "Бекап успешно отправлен в Telegram"}
+
+
+# ---------- scheduled backups ----------
+
+async def get_backup_schedule() -> Dict[str, Any]:
+    tz_name = await get_setting("tg_timezone", "Europe/Moscow") or "Europe/Moscow"
+    cfg = {
+        "enabled": (await get_setting("bk_auto", "0")) == "1",
+        "time": await get_setting("bk_time", "03:00") or "03:00",
+        "interval_h": int(await get_setting("bk_interval_h", "24") or 24),
+        "keep": int(await get_setting("bk_keep", "14") or 14),
+        "timezone": tz_name,
+    }
+    last = float(await get_setting("bk_last_run", "0") or 0)
+    tz = ZoneInfo(tz_name)
+    now = datetime.now(tz)
+    cfg["last_run"] = datetime.fromtimestamp(last, tz).strftime("%d.%m.%Y %H:%M") if last else ""
+    cfg["next_run"] = (_last_slot(now, cfg["time"], cfg["interval_h"]) + timedelta(hours=cfg["interval_h"])).strftime("%d.%m.%Y %H:%M")
+    return cfg
+
+
+async def save_backup_schedule(enabled: bool, time: str, interval_h: int, keep: int, timezone: str):
+    ZoneInfo(timezone)  # raises on an unknown zone
+    datetime.strptime(time, "%H:%M")
+    if interval_h not in AUTO_INTERVALS:
+        raise ValueError("interval")
+    await set_setting("bk_auto", "1" if enabled else "0")
+    await set_setting("bk_time", time)
+    await set_setting("bk_interval_h", str(interval_h))
+    await set_setting("bk_keep", str(keep))
+    await set_setting("tg_timezone", timezone)  # one timezone for the panel: backups and the daily report
+
+
+def _last_slot(now: datetime, time_str: str, interval_h: int) -> datetime:
+    """Latest run time <= now. Runs fall on `time` and every interval_h after it;
+    anchored to a Monday so weekly backups land on the same weekday."""
+    h, m = map(int, time_str.split(":"))
+    anchor = datetime(2000, 1, 3, h, m, tzinfo=now.tzinfo)
+    step = timedelta(hours=interval_h)
+    return anchor + step * ((now - anchor) // step)
+
+
+def prune_auto_backups(keep: int) -> int:
+    """Deletes the oldest automatic backups beyond `keep`; manual ones are never touched. 0 = keep all."""
+    if keep <= 0:
+        return 0
+    old = sorted(BACKUPS_DIR.glob(AUTO_PREFIX + "*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[keep:]
+    for path in old:
+        path.unlink(missing_ok=True)
+    return len(old)
+
+
+async def run_scheduled_backup(now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+    cfg = await get_backup_schedule()
+    if not cfg["enabled"]:
+        return None
+    now = now or datetime.now(ZoneInfo(cfg["timezone"]))
+    slot = _last_slot(now, cfg["time"], cfg["interval_h"])
+    if float(await get_setting("bk_last_run", "0") or 0) >= slot.timestamp():
+        return None
+    await set_setting("bk_last_run", str(now.timestamp()))  # before the run, so a failing backup is not retried every 30 s
+    result = await create_backup(note="Автобекап", auto=True)
+    prune_auto_backups(cfg["keep"])
+    return result
+
+
+async def auto_backup_loop():
+    from app import notifier as notifier_mod
+    while True:
+        await asyncio.sleep(30)
+        try:
+            result = await run_scheduled_backup()
+            if result and result.get("telegram_error"):
+                await notifier_mod.panel_event("Автобекап не ушёл в Telegram", result["telegram_error"], ok=False)
+        except Exception as e:
+            logger.exception("Scheduled backup failed")
+            await notifier_mod.panel_event("Автобекап не создан", str(e), ok=False)
