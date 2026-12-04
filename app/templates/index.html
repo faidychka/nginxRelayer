@@ -10,12 +10,12 @@
     <link rel="icon" href="/static/img/favicon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700&family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&display=block" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
 </head>
-<body>
+<body id="top">
 
     <div class="watermark" aria-hidden="true"><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span><span>@faidyy</span></div>
 
@@ -32,21 +32,7 @@
                 </div>
             </div>
 
-            <div class="flex items-center gap-1 sm:gap-2">
-                <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="credit hidden sm:inline" title="Telegram">@faidyy</a>
-                <button id="btnOpenSettingsModal" class="btn btn-tonal btn-collapse" title="Настройки">
-                    <span class="msi">settings</span>
-                    <span>Настройки</span>
-                    <span id="headerSettingsDomainDot" class="hidden led led-on" title="Домен панели активен"></span>
-                </button>
-                <button id="btnOpenAddModal" class="btn btn-primary hidden sm:inline-flex">
-                    <span class="msi">add</span>
-                    <span>Добавить ноду</span>
-                </button>
-                <a href="/logout" class="btn btn-icon" title="Выйти">
-                    <span class="msi">logout</span>
-                </a>
-            </div>
+            <a href="https://t.me/faidyy" target="_blank" rel="noopener noreferrer" class="credit" title="Telegram">@faidyy</a>
         </div>
     </header>
 
@@ -135,7 +121,7 @@
             </div>
         </section>
 
-        <section class="section">
+        <section class="section" id="nodesSection">
             <div class="section-head">
                 <div>
                     <h2 class="h2">Ноды</h2>
@@ -160,7 +146,15 @@
         </section>
     </main>
 
-    <button id="btnMobileAdd" class="fab sm:hidden"><span class="msi">add</span><span>Нода</span></button>
+    <nav class="dock" aria-label="Навигация">
+        <div class="dock-in">
+            <a href="#top" class="di on" data-dock="top"><span class="ind"><span class="msi">home</span></span><span class="lb">Главная</span></a>
+            <a href="#nodesSection" class="di" data-dock="nodesSection"><span class="ind"><span class="msi">dns</span></span><span class="lb">Ноды</span></a>
+            <button type="button" id="btnOpenAddModal" class="di add"><span class="ind"><span class="msi">add</span></span><span class="lb">Добавить</span></button>
+            <button type="button" id="btnOpenSettingsModal" class="di"><span class="ind"><span class="msi">settings</span><span id="headerSettingsDomainDot" class="hidden dot" title="Домен панели активен"></span></span><span class="lb">Настройки</span></button>
+            <a href="/logout" class="di"><span class="ind"><span class="msi">logout</span></span><span class="lb">Выйти</span></a>
+        </div>
+    </nav>
 
     <!-- Add node -->
     <div class="modal-overlay" id="addModal">
@@ -487,14 +481,18 @@
                 </div>
 
                 <div id="paneSettingsTheme" class="tab-pane active space-y-6">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <button type="button" class="theme-card active" data-theme-val="dark">
+                            <span class="theme-swatch"><i style="background:#0e0e10"></i><i style="background:#16161a"></i><i style="background:#f2f2f3"></i><i style="background:#75757d"></i></span>
+                            <span class="t1">Графит</span><span class="hint">По умолчанию</span>
+                        </button>
                         <button type="button" class="theme-card" data-theme-val="light">
                             <span class="theme-swatch"><i style="background:#fef7ff"></i><i style="background:#ffffff"></i><i style="background:#6750a4"></i><i style="background:#1d1b20"></i></span>
                             <span class="t1">Аметист</span><span class="hint">Светлая</span>
                         </button>
-                        <button type="button" class="theme-card active" data-theme-val="dark">
+                        <button type="button" class="theme-card" data-theme-val="violet-dark">
                             <span class="theme-swatch"><i style="background:#141218"></i><i style="background:#1d1b20"></i><i style="background:#d0bcff"></i><i style="background:#e6e0e9"></i></span>
-                            <span class="t1">Аметист тёмная</span><span class="hint">По умолчанию</span>
+                            <span class="t1">Аметист тёмная</span><span class="hint">Тёмная</span>
                         </button>
                         <button type="button" class="theme-card" data-theme-val="google">
                             <span class="theme-swatch"><i style="background:#f8fafd"></i><i style="background:#ffffff"></i><i style="background:#0b57d0"></i><i style="background:#1f1f1f"></i></span>

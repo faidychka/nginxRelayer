@@ -16,3 +16,14 @@ if (topbar) {
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
 }
+// dock: highlight Главная / Ноды by scroll position
+const dockItems = document.querySelectorAll('.di[data-dock]');
+const nodesSection = document.getElementById('nodesSection');
+if (dockItems.length && nodesSection) {
+    const onDock = () => {
+        const id = nodesSection.getBoundingClientRect().top < innerHeight * 0.4 ? 'nodesSection' : 'top';
+        dockItems.forEach((d) => d.classList.toggle('on', d.dataset.dock === id));
+    };
+    window.addEventListener('scroll', onDock, { passive: true });
+    onDock();
+}
