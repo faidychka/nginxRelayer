@@ -127,7 +127,7 @@ code { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--
 .topbar.scrolled { border-bottom-color: var(--line); }
 .app-title { font-size: 16px; line-height: 22px; font-weight: 600; }
 .app-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.logo-mark { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.logo-mark { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; display: block; box-shadow: 0 0 0 1px var(--line); }
 .logo-mark .msi { font-size: 22px; }
 .credit { font-size: 13px; color: var(--muted); padding: 0 8px; }
 .credit:hover { color: var(--text); }

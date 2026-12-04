@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Вход · Nginx Relay</title>
+    <link rel="icon" href="/static/img/favicon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -18,7 +19,7 @@
         .login .field + .field { margin-top: 16px; }
         .login .error { margin-bottom: 16px; padding: 10px 14px; border-radius: var(--r); background: var(--neg-soft); color: var(--neg); display: flex; gap: 10px; align-items: center; }
         .login-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; margin-bottom: 32px; }
-        .login-head .logo-mark { width: 56px; height: 56px; border-radius: 16px; margin-bottom: 12px; }
+        .login-head .logo-mark { width: 72px; height: 72px; margin-bottom: 12px; }
         .login-head .logo-mark .msi { font-size: 32px; }
         .login-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; font-size: 12px; color: var(--muted); }
     </style>
@@ -28,7 +29,7 @@
 
     <main class="card login">
         <div class="login-head">
-            <div class="logo-mark" aria-hidden="true"><span class="msi">alt_route</span></div>
+            <img class="logo-mark" src="/static/img/logo.png" alt="" width="40" height="40">
             <h1 class="headline-s">Вход</h1>
             <div class="t2">в панель Nginx Relay</div>
         </div>
