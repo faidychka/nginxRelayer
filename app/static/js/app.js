@@ -663,7 +663,7 @@ function setPollInterval(ms, updateStorage = true) {
 // ==============================================================================
 
 function setTheme(themeName, updateStorage = true) {
-    const validThemes = ['dark', 'light', 'violet-dark', 'google', 'google-dark'];
+    const validThemes = [...document.querySelectorAll('.theme-card')].map(c => c.dataset.themeVal);
     if (themeName === 'red-blue') themeName = 'google-dark';
     const selected = validThemes.includes(themeName) ? themeName : 'dark';
     
@@ -1057,7 +1057,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let initialTheme = 'dark';
     try {
         const storedTheme = localStorage.getItem('relay_theme');
-        if (storedTheme && ['dark', 'light', 'violet-dark', 'google', 'google-dark', 'red-blue'].includes(storedTheme)) {
+        if (storedTheme) {
             initialTheme = storedTheme;
         }
     } catch (e) {}
@@ -1393,56 +1393,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const val = card.dataset.themeVal;
             if (val) {
                 setTheme(val, true);
-                const themeNames = {
-                    'dark': 'Графит',
-                    'light': 'Аметист',
-                    'violet-dark': 'Аметист тёмная',
-                    'google': 'Google',
-                    'google-dark': 'Google тёмная'
-                };
-                showToast(`Тема: ${themeNames[val] || val}`);
+                showToast(`Тема: ${card.querySelector('.t1')?.textContent || val}`);
             }
         });
     });
-
-    // Ad-Free ($200) VIP Modal
-    const adFreeModal = document.getElementById('adFreeModal');
-    const openAdFreeModal = () => {
-        if (adFreeModal) {
-            adFreeModal.classList.add('active');
-            if (window.lucide) lucide.createIcons();
-        }
-    };
-    const closeAdFreeModal = () => {
-        if (adFreeModal) adFreeModal.classList.remove('active');
-    };
-
-    const btnOpenAdFreeModal = document.getElementById('btnOpenAdFreeModal');
-    if (btnOpenAdFreeModal) btnOpenAdFreeModal.addEventListener('click', openAdFreeModal);
-
-    const btnMobileAdFree = document.getElementById('btnMobileAdFree');
-    if (btnMobileAdFree) btnMobileAdFree.addEventListener('click', openAdFreeModal);
-
-    const btnSettingsOpenAdFree = document.getElementById('btnSettingsOpenAdFree');
-    if (btnSettingsOpenAdFree) {
-        btnSettingsOpenAdFree.addEventListener('click', () => {
-            closeSettingsModal();
-            openAdFreeModal();
-        });
-    }
-
-    const btnCloseAdFreeModal = document.getElementById('btnCloseAdFreeModal');
-    if (btnCloseAdFreeModal) btnCloseAdFreeModal.addEventListener('click', closeAdFreeModal);
-
-    const btnCancelAdFree = document.getElementById('btnCancelAdFree');
-    if (btnCancelAdFree) btnCancelAdFree.addEventListener('click', closeAdFreeModal);
-
-    const btnPayAdFree = document.getElementById('btnPayAdFree');
-    if (btnPayAdFree) {
-        btnPayAdFree.addEventListener('click', () => {
-            setTimeout(closeAdFreeModal, 600);
-        });
-    }
 
     // Nginx Config tab buttons
     const btnRefreshConfig = document.getElementById('btnRefreshConfig');
