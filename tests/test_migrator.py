@@ -19,7 +19,23 @@ data = tmp / "data"
 migrator.DATA_DIR = data
 nt.notifier.post = lambda *_: None
 
-state = {"existing": False, "commands": [], "archive": None}
+state = {"existing": False, "commands": [], "archive": None, "ss": "", "ports": {}}
+
+
+async def fake_probe(host, port, timeout=5):
+    return state["ports"].get(port, "open")
+migrator.probe_port = fake_probe
+
+# conflict parser: other programs on our ports, our own nginx ignored, python ignored only when replacing our panel
+SS = "\n".join([
+    'LISTEN 0 4096 0.0.0.0:443 0.0.0.0:* users:(("xray",pid=812,fd=7))',
+    'LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=1,fd=6))',
+    'LISTEN 0 128 [::]:22 [::]:* users:(("sshd",pid=5,fd=4))',
+    'LISTEN 0 128 *:8000 *:* users:(("python3",pid=9,fd=4))',
+])
+assert migrator.find_conflicts(SS, [8000, 443, 80], {"nginx"}) == {443: "xray", 8000: "python3"}
+assert migrator.find_conflicts(SS, [8000, 443, 80], {"nginx", "python3"}) == {443: "xray"}
+assert "ufw allow $p/tcp" in migrator.firewall_cmd([8000, 443, 80]) and "8000 443 80" in migrator.firewall_cmd([8000, 443, 80])
 
 
 class Server(asyncssh.SSHServer):
@@ -40,6 +56,10 @@ async def shell(process):
         out = "0\n"
     elif "os-release" in cmd:
         out = "Debian GNU/Linux 12\nx86_64\n18G\n"
+    elif cmd.startswith("ss -ltnpH"):
+        out = state["ss"]
+    elif "ufw status" in cmd:
+        out = "ufw: открыты 8000 443 80\n"
     elif cmd.startswith("test -f"):
         out = "yes\n" if state["existing"] else ""
     elif "log -1" in cmd:
@@ -73,7 +93,9 @@ async def main():
 
     job = await run(port=port)
     assert job.state == "done", (job.error, list(job.log))
-    assert [s["state"] for s in job.steps] == ["done"] * 6
+    assert [s["state"] for s in job.steps] == ["done"] * 7
+    assert job.result["ports_ok"] and [p["port"] for p in job.result["ports"]] == [8000, 443, 80], job.result
+    assert job.result["firewall"].startswith("ufw")
     assert job.steps[0]["detail"].startswith("SHA256:")
     assert "Debian" in job.steps[1]["detail"] and "abc1234" in job.steps[2]["detail"]
     assert job.result["url"] == "http://127.0.0.1:8000" and job.result["nodes"] == 1
@@ -87,6 +109,21 @@ async def main():
 
     bad = await run(port=port, password="nope")
     assert bad.state == "error" and bad.steps[0]["state"] == "error" and "не принял" in bad.error, bad.error
+
+    # something else holds 443 on the new server
+    state["ss"] = SS
+    busy = await run(port=port)
+    assert busy.state == "error" and busy.steps[1]["state"] == "error" and "443 — xray" in busy.error, busy.error
+    state["ss"] = ""
+
+    # the hoster blocks 8000: migration finishes with a warning, recheck clears it once the port opens
+    state["ports"] = {8000: "filtered"}
+    blocked = await run(port=port)
+    assert blocked.state == "done" and blocked.steps[6]["state"] == "warn" and not blocked.result["ports_ok"], blocked.steps[6]
+    assert "8000 закрыт" in blocked.steps[6]["detail"]
+    state["ports"] = {}
+    again = await migrator.recheck_ports()
+    assert again.result["ports_ok"] and again.steps[6]["state"] == "done"
 
     state["existing"] = True
     taken = await run(port=port)

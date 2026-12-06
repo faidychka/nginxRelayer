@@ -612,6 +612,14 @@ async def api_migrate_start(payload: MigrateRequest, _: str = Depends(require_au
         raise HTTPException(status_code=409, detail=str(e))
     return {"success": True, "message": "Перенос начат", "job": job.to_dict()}
 
+@app.post("/api/migrate/ports")
+async def api_migrate_recheck_ports(_: str = Depends(require_auth)):
+    job = await migrator.recheck_ports()
+    if not job:
+        raise HTTPException(status_code=400, detail="Нет завершённого переноса")
+    msg = "Все нужные порты открыты" if job.result["ports_ok"] else "Часть портов всё ещё закрыта"
+    return {"success": True, "message": msg, "job": job.to_dict()}
+
 @app.post("/api/migrate/cancel")
 async def api_migrate_cancel(_: str = Depends(require_auth)):
     if not migrator.cancel():

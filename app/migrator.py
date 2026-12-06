@@ -6,6 +6,7 @@ import asyncio
 import io
 import logging
 import os
+import re
 import shlex
 import sqlite3
 import tarfile
@@ -36,7 +37,10 @@ STEPS = (
     ("data", "Перенос данных"),
     ("start", "Установка и запуск"),
     ("verify", "Проверка панели"),
+    ("network", "Доступность извне"),
 )
+# processes that may hold our ports: system nginx is stopped by install.sh, our own panel is replaced
+OWN_PROCESSES = {"nginx"}
 
 
 class StepError(Exception):
@@ -67,9 +71,9 @@ class Job:
         if self._cur:
             self._cur["detail"] = text
 
-    def done(self, detail: Optional[str] = None):
+    def done(self, detail: Optional[str] = None, state: str = "done"):
         if self._cur:
-            self._cur["state"] = "done"
+            self._cur["state"] = state
             if detail is not None:
                 self._cur["detail"] = detail
         self.progress = 0.0
@@ -172,6 +176,99 @@ def build_archive() -> Path:
     return archive
 
 
+async def needed_ports() -> list:
+    """(port, purpose, required): the panel, the SNI relay and port 80 for Let's Encrypt."""
+    from app.database import get_stream_settings
+    stream_port = int((await get_stream_settings())["listen_port"])
+    out, seen = [], set()
+    for port, purpose, required in ((config.APP_PORT, "панель", True), (stream_port, "ноды", True), (80, "Let's Encrypt", False)):
+        if port not in seen:
+            seen.add(port)
+            out.append({"port": port, "purpose": purpose, "required": required})
+    return out
+
+
+def find_conflicts(ss_output: str, ports: list, ignore: set) -> Dict[int, str]:
+    """Ports from `ss -ltnpH` that something else already listens on: {port: "xray, caddy"}."""
+    taken: Dict[int, set] = {}
+    for line in ss_output.splitlines():
+        cols = line.split()
+        if len(cols) < 4:
+            continue
+        try:
+            port = int(cols[3].rsplit(":", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if port not in ports:
+            continue
+        names = set(re.findall(r'\(\("([^"]+)"', line)) or {"неизвестный процесс"}
+        names -= ignore
+        if names:
+            taken.setdefault(port, set()).update(names)
+    return {p: ", ".join(sorted(n)) for p, n in taken.items()}
+
+
+def firewall_cmd(ports: list) -> str:
+    """Opens the ports in whichever firewall is active; prints what it did."""
+    ps = " ".join(str(p) for p in ports)
+    return (
+        "if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then "
+        f"for p in {ps}; do ufw allow $p/tcp >/dev/null; done; echo 'ufw: открыты {ps}'; "
+        "elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state 2>/dev/null | grep -q running; then "
+        f"for p in {ps}; do firewall-cmd -q --permanent --add-port=$p/tcp; done; firewall-cmd -q --reload; echo 'firewalld: открыты {ps}'; "
+        "elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -q -- '-P INPUT DROP'; then "
+        f"for p in {ps}; do iptables -C INPUT -p tcp --dport $p -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport $p -j ACCEPT; done; "
+        f"echo 'iptables: открыты {ps}'; "
+        "else echo 'фаервол на сервере не включён'; fi"
+    )
+
+
+async def probe_port(host: str, port: int, timeout: float = 5) -> str:
+    """open: accepts connections; refused: reachable but nothing listens; filtered: no answer (firewall)."""
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+        writer.close()
+        return "open"
+    except ConnectionRefusedError:
+        return "refused"
+    except (asyncio.TimeoutError, OSError):
+        return "filtered"
+
+
+async def probe_ports(host: str, ports: list, retries: int = 2) -> list:
+    results = []
+    for item in ports:
+        status = "filtered"
+        for attempt in range(retries):
+            status = await probe_port(host, item["port"])
+            if status == "open" or attempt == retries - 1:
+                break
+            await asyncio.sleep(2)
+        results.append({**item, "status": status})
+    return results
+
+
+def ports_summary(results: list) -> tuple:
+    """(ok, detail): ok is False if a required port is not reachable."""
+    marks = {"open": "открыт", "refused": "не слушает", "filtered": "закрыт"}
+    ok = all(r["status"] == "open" for r in results if r["required"])
+    return ok, " · ".join(f"{r['port']} {marks[r['status']]}" for r in results)
+
+
+async def recheck_ports() -> Optional[Job]:
+    """Re-probes the new server's ports after the user opened them at the hoster."""
+    job = current
+    if not job or job.state != "done" or "ports" not in job.result:
+        return None
+    results = await probe_ports(job.host, [{k: r[k] for k in ("port", "purpose", "required")} for r in job.result["ports"]], retries=1)
+    ok, detail = ports_summary(results)
+    job.result.update(ports=results, ports_ok=ok)
+    step = next(s for s in job.steps if s["key"] == "network")
+    step.update(state="done" if ok else "warn", detail=detail)
+    job.add_log(f"Повторная проверка портов: {detail}")
+    return job
+
+
 def _fmt_size(n: int) -> str:
     return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
@@ -224,6 +321,13 @@ async def _migrate(job: Job, host: str, port: int, username: str, password: str,
         existing = (await r.run(f"test -f {REMOTE_DIR}/data/relay.db && echo yes || true", quiet=True)).strip() == "yes"
         if existing and not overwrite:
             raise StepError("Там уже стоит панель. Включите «Перезаписать», чтобы заменить её данные")
+        ports = await needed_ports()
+        ss = await r.run("ss -ltnpH 2>/dev/null || true", quiet=True)
+        ignore = OWN_PROCESSES | ({"python", "python3"} if existing else set())
+        conflicts = find_conflicts(ss, [p["port"] for p in ports], ignore)
+        if conflicts:
+            busy = "; ".join(f"{p} — {who}" for p, who in sorted(conflicts.items()))
+            raise StepError(f"Нужные порты заняты: {busy}. Остановите эти программы или перенесите их на другие порты")
         job.done(f"{os_name} · {arch} · {'root' if not r.sudo else 'sudo'} · свободно {free}")
 
         # 3. code
@@ -284,16 +388,29 @@ async def _migrate(job: Job, host: str, port: int, username: str, password: str,
             raise StepError("Панель не ответила за 2 минуты. Посмотрите журнал: docker compose logs")
         job.done(f"Отвечает · {url}")
 
+        # 7. network: open the firewall on the server, then knock on every port from here
+        job.begin("network", "Фаервол")
+        fw = (await r.run(firewall_cmd([p["port"] for p in ports]), check=False)).strip()
+        job.detail(f"Проверяем порты снаружи · {fw}" if fw else "Проверяем порты снаружи")
+        results = await probe_ports(host, ports)
+        ok, detail = ports_summary(results)
+        job.add_log(f"Порты снаружи: {detail}")
+        job.done(detail, state="done" if ok else "warn")
+
         panel = await get_panel_settings()
         job.result = {
             "url": url,
             "panel_domain": panel.get("domain", "") if panel.get("enabled") else "",
             "nodes": len(nodes),
             "user": config.ADMIN_USER,
+            "ports": results,
+            "ports_ok": ok,
+            "firewall": fw,
         }
         job.state, job.finished = "done", time.time()
         job.add_log(f"✓ Готово: {url}")
-        await notifier_mod.panel_event("Панель перенесена", f"Новый сервер: {url}. Нод: {len(nodes)}")
+        await notifier_mod.panel_event("Панель перенесена" if ok else "Панель перенесена, но порты закрыты",
+                                       f"Новый сервер: {url}. Нод: {len(nodes)}. Порты: {detail}", ok=ok)
     except asyncio.CancelledError:
         job.fail("Перенос отменён", state="cancelled")
     except StepError as e:

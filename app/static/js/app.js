@@ -933,8 +933,9 @@ async function saveBackupSchedule(event) {
 let migPoll = null;
 let migAuth = 'password';
 let migLastId = null;
-const MIG_ICONS = { running: 'rocket_launch', done: 'check', error: 'priority_high', cancelled: 'close' };
-const MIG_TITLES = { done: 'Панель перенесена', error: 'Перенос остановлен', cancelled: 'Перенос отменён' };
+const MIG_ICONS = { running: 'rocket_launch', done: 'check', warn: 'wifi_off', error: 'priority_high', cancelled: 'close' };
+const PORT_TEXT = { open: 'открыт', refused: 'ничего не слушает', filtered: 'закрыт снаружи' };
+const MIG_TITLES = { done: 'Панель перенесена', warn: 'Перенесено, но порты закрыты', error: 'Перенос остановлен', cancelled: 'Перенос отменён' };
 const fmtElapsed = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function migShow(progress) {
@@ -959,7 +960,9 @@ function renderMigrationCta(job) {
         const i = job.steps.findIndex(s => s.state === 'running');
         status.textContent = `Идёт перенос на ${job.host} · шаг ${i + 1} из ${job.steps.length}`;
     } else if (job && job.state === 'done') {
-        status.textContent = `Перенесено на ${job.host} · ${job.result.url}`;
+        status.textContent = job.result.ports_ok === false
+            ? `Перенесено на ${job.host}, но часть портов закрыта снаружи`
+            : `Перенесено на ${job.host} · ${job.result.url}`;
     } else {
         status.textContent = 'Панель подключится по SSH, установит себя, перенесёт ноды, настройки и сертификаты';
     }
@@ -980,14 +983,15 @@ function renderMigration(job) {
         document.getElementById('migFoot').dataset.state = '';
     }
 
+    const look = job.state === 'done' && job.result.ports_ok === false ? 'warn' : job.state;
     const orb = document.getElementById('migOrb');
-    if (orb.dataset.state !== job.state) {
-        orb.dataset.state = job.state;
-        orb.innerHTML = `<span class="msi">${MIG_ICONS[job.state] || 'rocket_launch'}</span>`;
+    if (orb.dataset.state !== look) {
+        orb.dataset.state = look;
+        orb.innerHTML = `<span class="msi">${MIG_ICONS[look] || 'rocket_launch'}</span>`;
     }
     const done = job.steps.filter(s => s.state === 'done').length;
     const curIdx = job.steps.findIndex(s => s.state === 'running');
-    document.getElementById('migTitle').textContent = MIG_TITLES[job.state] || `Переносим на ${job.host}`;
+    document.getElementById('migTitle').textContent = MIG_TITLES[look] || `Переносим на ${job.host}`;
     document.getElementById('migSub').textContent = job.state === 'running'
         ? `шаг ${curIdx + 1} из ${job.steps.length} · ${fmtElapsed(job.elapsed)}`
         : `${job.host} · за ${fmtElapsed(job.elapsed)}`;
@@ -995,7 +999,8 @@ function renderMigration(job) {
     const bar = document.getElementById('migBar');
     const share = job.state === 'done' ? 1 : (done + (curIdx >= 0 ? 0.15 + 0.7 * job.progress : 0)) / job.steps.length;
     bar.firstElementChild.style.width = `${Math.max(3, share * 100)}%`;
-    bar.classList.toggle('done', job.state === 'done');
+    bar.classList.toggle('done', look === 'done');
+    bar.classList.toggle('warn', look === 'warn');
     bar.classList.toggle('error', job.state === 'error' || job.state === 'cancelled');
 
     job.steps.forEach((s, i) => {
@@ -1006,6 +1011,7 @@ function renderMigration(job) {
             const dot = li.querySelector('.mig-dot');
             dot.innerHTML = s.state === 'done' ? '<span class="msi">check</span>'
                 : s.state === 'error' ? '<span class="msi">close</span>'
+                : s.state === 'warn' ? '<span class="msi">priority_high</span>'
                 : s.state === 'running' ? '' : String(i + 1);
         }
         let detail = s.detail || '';
@@ -1023,8 +1029,9 @@ function renderMigration(job) {
 
     const result = document.getElementById('migResult');
     const foot = document.getElementById('migFoot');
-    if (foot.dataset.state === job.state) return;
-    foot.dataset.state = job.state;
+    const footKey = job.state + (job.result.ports || []).map(p => p.status).join();
+    if (foot.dataset.state === footKey) return;
+    foot.dataset.state = footKey;
     if (job.state === 'running') {
         result.innerHTML = '';
         foot.innerHTML = `<button type="button" class="btn btn-text btn-danger" data-mig="cancel">Отменить</button>
@@ -1033,15 +1040,27 @@ function renderMigration(job) {
         const r = job.result;
         const url = escapeHtml(r.url);
         const dns = r.panel_domain ? `домен панели <code>${escapeHtml(r.panel_domain)}</code> и домены нод` : 'домены нод';
-        result.innerHTML = `<div class="mig-result">
+        const ports = (r.ports || []).map((p, i) => {
+            const icon = p.status === 'open' ? 'check' : p.status === 'refused' ? 'priority_high' : 'block';
+            return `<div class="port ${p.status}${p.required ? '' : ' optional'}" style="animation-delay:${i * 80}ms">
+                <span class="msi">${icon}</span><div><b>${p.port}</b><span>${escapeHtml(p.purpose)} · ${PORT_TEXT[p.status]}</span></div></div>`;
+        }).join('');
+        const closed = (r.ports || []).filter(p => p.status !== 'open').map(p => p.port);
+        const filtered = (r.ports || []).filter(p => p.status === 'filtered').map(p => p.port).join(', ');
+        const refused = (r.ports || []).filter(p => p.status === 'refused').map(p => p.port).join(', ');
+        const portHelp = (filtered ? `<p class="hint" style="margin-top:10px">Порт ${filtered} не отвечает снаружи. Фаервол на сервере панель уже настроила${r.firewall ? ` (${escapeHtml(r.firewall)})` : ''}, значит закрыто у хостинга: откройте TCP ${filtered} в его панели (firewall, security group) и нажмите «Проверить порты снова».</p>` : '')
+            + (refused ? `<p class="hint" style="margin-top:6px">На порту ${refused} ничего не слушает: на новом сервере посмотрите <code>docker compose logs</code>.</p>` : '');
+        result.innerHTML = `<div class="mig-result${r.ports_ok === false ? ' warn' : ''}">
             <div class="t1">Новая панель работает: <a class="link mono" href="${url}" target="_blank" rel="noopener">${url}</a></div>
             <div class="hint" style="margin-top:4px">Логин тот же: <code>${escapeHtml(r.user)}</code>, пароль тоже прежний. Перенесено нод: ${r.nodes}</div>
+            ${ports ? `<div class="port-grid">${ports}</div>` : ''}${portHelp}
             <ol class="steps">
                 <li>Направьте DNS-записи (A) на новый IP: ${dns}</li>
                 <li>Откройте новую панель и проверьте, что ноды в сети</li>
                 <li>Когда всё работает, выключите панель здесь: <code>docker compose down</code></li>
             </ol></div>`;
-        foot.innerHTML = `<button type="button" class="btn btn-text" data-mig="hide">Закрыть</button>
+        const recheck = closed.length ? `<button type="button" class="btn btn-tonal" data-mig="ports"><span class="msi">network_check</span><span>Проверить порты снова</span></button>` : '';
+        foot.innerHTML = `<button type="button" class="btn btn-text" data-mig="hide">Закрыть</button>${recheck}
             <a class="btn btn-primary" href="${url}" target="_blank" rel="noopener"><span class="msi">open_in_new</span><span>Открыть новую панель</span></a>`;
     } else {
         const msg = job.state === 'cancelled' ? 'Перенос отменён. То, что успело установиться, осталось на сервере, повторный запуск продолжит с начала.'
@@ -1130,6 +1149,19 @@ function bindMigration() {
         const act = e.target.closest('[data-mig]')?.dataset.mig;
         if (act === 'hide') modal.classList.remove('active');
         if (act === 'retry') migShow(false);
+        if (act === 'ports') {
+            const btn = e.target.closest('[data-mig]');
+            btn.disabled = true;
+            try {
+                const resp = await fetch('/api/migrate/ports', { method: 'POST' });
+                const data = await resp.json();
+                if (!resp.ok) { showToast(data.detail || 'Ошибка', 'error'); return; }
+                showToast(data.message, data.job.result.ports_ok ? 'success' : 'error');
+                renderMigration(data.job);
+            } finally {
+                btn.disabled = false;
+            }
+        }
         if (act === 'cancel') {
             await postWithToast('/api/migrate/cancel', {});
             fetchMigration();

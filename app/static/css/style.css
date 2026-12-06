@@ -482,3 +482,17 @@ select.tf-input { appearance: none; padding-right: 44px; cursor: pointer; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.mig-step[data-state="warn"] .mig-dot { background: var(--warn); color: var(--surface); }
+.mig-step[data-state="warn"] .mig-detail { color: var(--warn); }
+.mig-step[data-state="warn"]::after { transform: scaleY(1); background: var(--warn); }
+.mig-orb[data-state="warn"] { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); color: var(--warn); }
+.mig-result.warn { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.port-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin-top: 12px; }
+.port { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-in); background: color-mix(in srgb, var(--surface) 55%, transparent); animation: enter 350ms var(--ease) both; }
+.port .msi { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; flex: none; font-variation-settings: "FILL" 1, "wght" 600, "GRAD" 0, "opsz" 24; animation: pop .45s var(--ease); }
+.port.open .msi { background: var(--ok); color: var(--surface); }
+.port.refused .msi, .port.filtered.optional .msi { background: var(--warn); color: var(--surface); }
+.port.filtered .msi { background: var(--neg); color: var(--surface); }
+.port b { display: block; font: 600 14px var(--mono); }
+.port span:not(.msi) { font-size: 11px; color: var(--muted); }
+.mig-bar.warn > span { background-color: var(--warn); background-image: none; }
