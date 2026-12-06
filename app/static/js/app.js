@@ -927,6 +927,217 @@ async function saveBackupSchedule(event) {
 }
 
 // ==============================================================================
+// MIGRATION TO A NEW SERVER
+// ==============================================================================
+
+let migPoll = null;
+let migAuth = 'password';
+let migLastId = null;
+const MIG_ICONS = { running: 'rocket_launch', done: 'check', error: 'priority_high', cancelled: 'close' };
+const MIG_TITLES = { done: 'Панель перенесена', error: 'Перенос остановлен', cancelled: 'Перенос отменён' };
+const fmtElapsed = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function migShow(progress) {
+    document.getElementById('migrateForm').hidden = progress;
+    document.getElementById('migrateProgress').hidden = !progress;
+}
+
+function migSetAuth(kind) {
+    migAuth = kind;
+    document.querySelectorAll('#migAuthSeg [data-auth]').forEach(b => b.classList.toggle('active', b.dataset.auth === kind));
+    document.getElementById('migPasswordBox').hidden = kind !== 'password';
+    document.getElementById('migKeyBox').hidden = kind !== 'key';
+}
+
+function renderMigrationCta(job) {
+    const cta = document.getElementById('migrateCta');
+    const status = document.getElementById('migrateCtaStatus');
+    if (!cta || !status) return;
+    const running = job && job.state === 'running';
+    cta.classList.toggle('is-running', running);
+    if (running) {
+        const i = job.steps.findIndex(s => s.state === 'running');
+        status.textContent = `Идёт перенос на ${job.host} · шаг ${i + 1} из ${job.steps.length}`;
+    } else if (job && job.state === 'done') {
+        status.textContent = `Перенесено на ${job.host} · ${job.result.url}`;
+    } else {
+        status.textContent = 'Панель подключится по SSH, установит себя, перенесёт ноды, настройки и сертификаты';
+    }
+}
+
+function renderMigration(job) {
+    renderMigrationCta(job);
+    if (!job || job.state === 'idle') return;
+    const list = document.getElementById('migSteps');
+    if (migLastId !== job.id) {
+        migLastId = job.id;
+        list.innerHTML = job.steps.map((s, i) => `
+            <li class="mig-step" data-state="" style="animation-delay:${i * 60}ms">
+                <span class="mig-dot"></span>
+                <div class="mig-body"><div class="mig-step-title">${escapeHtml(s.title)}</div><div class="mig-detail"></div></div>
+            </li>`).join('');
+        document.getElementById('migResult').innerHTML = '';
+        document.getElementById('migFoot').dataset.state = '';
+    }
+
+    const orb = document.getElementById('migOrb');
+    if (orb.dataset.state !== job.state) {
+        orb.dataset.state = job.state;
+        orb.innerHTML = `<span class="msi">${MIG_ICONS[job.state] || 'rocket_launch'}</span>`;
+    }
+    const done = job.steps.filter(s => s.state === 'done').length;
+    const curIdx = job.steps.findIndex(s => s.state === 'running');
+    document.getElementById('migTitle').textContent = MIG_TITLES[job.state] || `Переносим на ${job.host}`;
+    document.getElementById('migSub').textContent = job.state === 'running'
+        ? `шаг ${curIdx + 1} из ${job.steps.length} · ${fmtElapsed(job.elapsed)}`
+        : `${job.host} · за ${fmtElapsed(job.elapsed)}`;
+
+    const bar = document.getElementById('migBar');
+    const share = job.state === 'done' ? 1 : (done + (curIdx >= 0 ? 0.15 + 0.7 * job.progress : 0)) / job.steps.length;
+    bar.firstElementChild.style.width = `${Math.max(3, share * 100)}%`;
+    bar.classList.toggle('done', job.state === 'done');
+    bar.classList.toggle('error', job.state === 'error' || job.state === 'cancelled');
+
+    job.steps.forEach((s, i) => {
+        const li = list.children[i];
+        if (!li) return;
+        if (li.dataset.state !== s.state) {
+            li.dataset.state = s.state;
+            const dot = li.querySelector('.mig-dot');
+            dot.innerHTML = s.state === 'done' ? '<span class="msi">check</span>'
+                : s.state === 'error' ? '<span class="msi">close</span>'
+                : s.state === 'running' ? '' : String(i + 1);
+        }
+        let detail = s.detail || '';
+        if (s.state === 'running' && s.key === 'data' && job.progress > 0 && job.progress < 1) detail += ` · ${Math.round(job.progress * 100)}%`;
+        li.querySelector('.mig-detail').textContent = detail;
+    });
+
+    const log = document.getElementById('migLog');
+    const text = job.log.join('\n');
+    if (log.textContent !== text) {
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.textContent = text;
+        if (atBottom) log.scrollTop = log.scrollHeight;
+    }
+
+    const result = document.getElementById('migResult');
+    const foot = document.getElementById('migFoot');
+    if (foot.dataset.state === job.state) return;
+    foot.dataset.state = job.state;
+    if (job.state === 'running') {
+        result.innerHTML = '';
+        foot.innerHTML = `<button type="button" class="btn btn-text btn-danger" data-mig="cancel">Отменить</button>
+            <button type="button" class="btn btn-tonal" data-mig="hide">Свернуть</button>`;
+    } else if (job.state === 'done') {
+        const r = job.result;
+        const url = escapeHtml(r.url);
+        const dns = r.panel_domain ? `домен панели <code>${escapeHtml(r.panel_domain)}</code> и домены нод` : 'домены нод';
+        result.innerHTML = `<div class="mig-result">
+            <div class="t1">Новая панель работает: <a class="link mono" href="${url}" target="_blank" rel="noopener">${url}</a></div>
+            <div class="hint" style="margin-top:4px">Логин тот же: <code>${escapeHtml(r.user)}</code>, пароль тоже прежний. Перенесено нод: ${r.nodes}</div>
+            <ol class="steps">
+                <li>Направьте DNS-записи (A) на новый IP: ${dns}</li>
+                <li>Откройте новую панель и проверьте, что ноды в сети</li>
+                <li>Когда всё работает, выключите панель здесь: <code>docker compose down</code></li>
+            </ol></div>`;
+        foot.innerHTML = `<button type="button" class="btn btn-text" data-mig="hide">Закрыть</button>
+            <a class="btn btn-primary" href="${url}" target="_blank" rel="noopener"><span class="msi">open_in_new</span><span>Открыть новую панель</span></a>`;
+    } else {
+        const msg = job.state === 'cancelled' ? 'Перенос отменён. То, что успело установиться, осталось на сервере, повторный запуск продолжит с начала.'
+            : `${escapeHtml(job.error)}. Подробности в журнале ниже, исправьте и запустите снова.`;
+        result.innerHTML = `<div class="mig-result error"><div class="t1">${job.state === 'cancelled' ? 'Отменено' : 'Что-то пошло не так'}</div><div class="hint" style="margin-top:4px">${msg}</div></div>`;
+        foot.innerHTML = `<button type="button" class="btn btn-text" data-mig="hide">Закрыть</button>
+            <button type="button" class="btn btn-primary" data-mig="retry"><span class="msi">refresh</span><span>Попробовать снова</span></button>`;
+        if (job.state === 'error') document.getElementById('migLogBox').open = true;
+    }
+}
+
+async function fetchMigration() {
+    try {
+        const resp = await fetch('/api/migrate');
+        if (!resp.ok) return null;
+        const job = await resp.json();
+        renderMigration(job);
+        if (job.state !== 'running' && migPoll) {
+            clearInterval(migPoll);
+            migPoll = null;
+        }
+        return job;
+    } catch (e) {
+        return null;
+    }
+}
+
+function startMigrationPoll() {
+    if (!migPoll) migPoll = setInterval(fetchMigration, 1000);
+}
+
+async function loadMigrationStatus() {
+    const job = await fetchMigration();
+    if (job && job.state === 'running') startMigrationPoll();
+}
+
+async function openMigrateModal() {
+    const job = await fetchMigration();
+    migShow(!!job && job.state === 'running');
+    if (job && job.state === 'running') startMigrationPoll();
+    document.getElementById('migrateModal').classList.add('active');
+}
+
+async function submitMigration(event) {
+    event.preventDefault();
+    const val = id => document.getElementById(id).value;
+    const payload = {
+        host: val('migHost').trim(),
+        port: parseInt(val('migPort'), 10) || 22,
+        username: val('migUser').trim(),
+        password: migAuth === 'password' ? val('migPassword') : '',
+        private_key: migAuth === 'key' ? val('migKey') : '',
+        passphrase: migAuth === 'key' ? val('migPassphrase') : '',
+        overwrite: document.getElementById('migOverwrite').checked,
+    };
+    const btn = document.getElementById('btnStartMigrate');
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/api/migrate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const data = await resp.json();
+        if (!resp.ok) {
+            const detail = Array.isArray(data.detail) ? 'Проверьте адрес, порт и пользователя' : data.detail;
+            showToast(detail || 'Ошибка', 'error');
+            return;
+        }
+        // secrets are not kept in the page once the server has them
+        ['migPassword', 'migKey', 'migPassphrase'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('migLogBox').open = false;
+        migShow(true);
+        renderMigration(data.job);
+        startMigrationPoll();
+    } catch (e) {
+        showToast('Сеть недоступна', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function bindMigration() {
+    const modal = document.getElementById('migrateModal');
+    if (!modal) return;
+    document.getElementById('btnOpenMigrate').addEventListener('click', openMigrateModal);
+    document.getElementById('migrateForm').addEventListener('submit', submitMigration);
+    document.querySelectorAll('#migAuthSeg [data-auth]').forEach(b => b.addEventListener('click', () => migSetAuth(b.dataset.auth)));
+    modal.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-mig]')?.dataset.mig;
+        if (act === 'hide') modal.classList.remove('active');
+        if (act === 'retry') migShow(false);
+        if (act === 'cancel') {
+            await postWithToast('/api/migrate/cancel', {});
+            fetchMigration();
+        }
+    });
+}
+
+// ==============================================================================
 // BACKUP & TELEGRAM MANAGEMENT CONTROLLER
 // ==============================================================================
 
@@ -1028,6 +1239,7 @@ function switchSettingsTab(tabName) {
     } else if (tabName === 'backup') {
         loadBackupsAndTelegram();
         loadBackupSchedule();
+        loadMigrationStatus();
     } else if (tabName === 'telegram') {
         loadBackupsAndTelegram();
         loadTgLogSettings();
@@ -1073,6 +1285,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const streamForm = document.getElementById('formStreamSettings');
     if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
+    bindMigration();
     const bkForm = document.getElementById('formBackupSchedule');
     if (bkForm) bkForm.addEventListener('submit', saveBackupSchedule);
     const tgLogForm = document.getElementById('formTgLog');

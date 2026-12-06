@@ -10,3 +10,4 @@ cryptography==49.0.0
 psutil==7.2.2
 httpx==0.28.1
 tzdata==2026.2
+asyncssh==2.24.2

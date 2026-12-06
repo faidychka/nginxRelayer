@@ -1,0 +1,102 @@
+"""Full migration against an in-process SSH server: password auth, commands, SFTP upload, archive contents."""
+import asyncio, os, shlex, sys, tarfile, tempfile, pathlib
+tmp = pathlib.Path(tempfile.mkdtemp())
+os.environ["DB_PATH"] = str(tmp / "t.db")
+os.environ["NGINX_CONF_PATH"] = str(tmp / "nginx.conf")
+os.environ["SSL_DIR"] = str(tmp / "data" / "ssl")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import asyncssh
+from app import migrator, notifier as nt
+from app.database import init_db, create_node
+
+root = tmp / "remote"
+(root / "tmp").mkdir(parents=True)
+data = tmp / "data"
+(data / "ssl").mkdir(parents=True, exist_ok=True)
+(data / "ssl" / "panel.crt").write_text("CERT")
+(data / "backups").mkdir()
+(data / "backups" / "old.zip").write_text("skip me")
+migrator.DATA_DIR = data
+nt.notifier.post = lambda *_: None
+
+state = {"existing": False, "commands": [], "archive": None}
+
+
+class Server(asyncssh.SSHServer):
+    def begin_auth(self, username): return True
+    def password_auth_supported(self): return True
+    def validate_password(self, username, password): return username == "root" and password == "pw"
+
+
+class Sftp(asyncssh.SFTPServer):
+    def __init__(self, chan): super().__init__(chan, chroot=str(root))
+
+
+async def shell(process):
+    cmd = shlex.split(process.command)[-1]
+    state["commands"].append(cmd)
+    out, code = "", 0
+    if cmd == "id -u":
+        out = "0\n"
+    elif "os-release" in cmd:
+        out = "Debian GNU/Linux 12\nx86_64\n18G\n"
+    elif cmd.startswith("test -f"):
+        out = "yes\n" if state["existing"] else ""
+    elif "log -1" in cmd:
+        out = "abc1234 Scheduled automatic backups\n"
+    elif cmd.startswith("mkdir -p") and "tar xzf" in cmd:
+        tgz = root / "tmp" / "relay-migrate.tgz"
+        with tarfile.open(tgz) as tar:
+            state["archive"] = {m.name: (tar.extractfile(m).read() if m.isfile() else None) for m in tar.getmembers()}
+        tgz.unlink()
+    elif "install.sh" in cmd:
+        out = "[+] Установка Docker...\n#5 Building image\n[+] Готово: http://1.2.3.4:8000\n"
+    elif cmd.startswith("curl"):
+        out = "200"
+    process.stdout.write(out)
+    process.exit(code)
+
+
+async def run(**kw):
+    job = migrator.start(**{"host": "127.0.0.1", "username": "root", "password": "pw", "private_key": "",
+                            "passphrase": "", "overwrite": False, **kw})
+    await migrator._task
+    return job
+
+
+async def main():
+    await init_db()
+    await create_node(name="NL", domain="a.com", upstream_host="a.com", port=443, country_code="NL")
+    server = await asyncssh.create_server(Server, "127.0.0.1", 0, server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
+                                          process_factory=shell, sftp_factory=Sftp)
+    port = server.sockets[0].getsockname()[1]
+
+    job = await run(port=port)
+    assert job.state == "done", (job.error, list(job.log))
+    assert [s["state"] for s in job.steps] == ["done"] * 6
+    assert job.steps[0]["detail"].startswith("SHA256:")
+    assert "Debian" in job.steps[1]["detail"] and "abc1234" in job.steps[2]["detail"]
+    assert job.result["url"] == "http://127.0.0.1:8000" and job.result["nodes"] == 1
+    arc = state["archive"]
+    assert arc["data/ssl/panel.crt"] == b"CERT" and "data/relay.db" in arc, arc.keys()
+    assert not any(k.startswith("data/backups") for k in arc), arc.keys()
+    env = arc[".env"].decode()
+    assert "ADMIN_USER=" in env and "SECRET_KEY=" in env and "APP_PORT=8000" in env and "NGINX_CONF_PATH" not in env, env
+    assert not any("docker compose down" in c for c in state["commands"])  # fresh server
+    assert "pw" not in "\n".join(job.log)  # the password never reaches the log
+
+    bad = await run(port=port, password="nope")
+    assert bad.state == "error" and bad.steps[0]["state"] == "error" and "не принял" in bad.error, bad.error
+
+    state["existing"] = True
+    taken = await run(port=port)
+    assert taken.state == "error" and taken.steps[1]["state"] == "error" and "Перезаписать" in taken.error
+
+    state["commands"].clear()
+    over = await run(port=port, overwrite=True)
+    assert over.state == "done" and any("docker compose down" in c for c in state["commands"])
+
+    server.close()
+    print("migrator ok")
+
+asyncio.run(main())

@@ -384,6 +384,15 @@
                 </div>
 
                 <div id="paneSettingsBackup" class="tab-pane hidden space-y-6">
+                    <div class="migrate-cta" id="migrateCta">
+                        <div class="migrate-cta-icon"><span class="msi">rocket_launch</span></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="t1 font-medium">Перенос на новый сервер</div>
+                            <div class="hint" id="migrateCtaStatus">Панель подключится по SSH, установит себя, перенесёт ноды, настройки и сертификаты</div>
+                        </div>
+                        <button type="button" id="btnOpenMigrate" class="btn btn-primary btn-sm"><span class="msi">arrow_forward</span><span class="hidden sm:inline">Перенести</span></button>
+                    </div>
+
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
                             <button type="button" id="btnCreateBackup" class="btn btn-primary"><span class="msi">add</span><span>Создать бекап</span></button>
@@ -622,6 +631,83 @@
 
             <div class="modal-foot">
                 <button type="button" class="btn btn-text" id="btnCloseSettingsModalBtn">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="migrateModal">
+        <div class="modal-box modal-lg">
+            <div class="modal-head">
+                <h3 class="h3">Перенос на новый сервер</h3>
+                <button type="button" class="btn btn-icon" data-mig="hide" title="Свернуть"><span class="msi">close</span></button>
+            </div>
+
+            <form id="migrateForm" class="mig-view" autocomplete="off">
+                <div class="modal-body modal-scroll space-y-4">
+                    <ol class="steps">
+                        <li>Панель подключится к серверу по SSH и поставит Docker, git и себя из GitHub</li>
+                        <li>Перенесёт ноды, настройки, сертификаты и логин в панель</li>
+                        <li>Запустит панель там и проверит, что она отвечает</li>
+                    </ol>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="field col-span-2">
+                            <div class="tf"><input type="text" id="migHost" required maxlength="253" placeholder="1.2.3.4" class="tf-input mono"><label for="migHost">IP или домен сервера</label></div>
+                        </div>
+                        <div class="field">
+                            <div class="tf"><input type="number" id="migPort" required min="1" max="65535" value="22" class="tf-input mono"><label for="migPort">SSH-порт</label></div>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <div class="tf"><input type="text" id="migUser" required maxlength="64" value="root" class="tf-input mono"><label for="migUser">Пользователь</label></div>
+                        <p class="hint">root или пользователь с sudo без пароля</p>
+                    </div>
+                    <div class="segmented" id="migAuthSeg">
+                        <button type="button" class="poll-interval-btn active" data-auth="password">Пароль</button>
+                        <button type="button" class="poll-interval-btn" data-auth="key">SSH-ключ</button>
+                    </div>
+                    <div class="field" id="migPasswordBox">
+                        <div class="tf"><input type="password" id="migPassword" maxlength="512" autocomplete="off" class="tf-input mono" placeholder=" "><label for="migPassword">Пароль от сервера</label></div>
+                    </div>
+                    <div class="space-y-3" id="migKeyBox" hidden>
+                        <div class="field">
+                            <div class="tf"><textarea id="migKey" rows="5" maxlength="16384" spellcheck="false" class="tf-input mono" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea><label for="migKey">Приватный ключ</label></div>
+                        </div>
+                        <div class="field">
+                            <div class="tf"><input type="password" id="migPassphrase" maxlength="512" autocomplete="off" class="tf-input mono" placeholder=" "><label for="migPassphrase">Фраза-пароль ключа, если есть</label></div>
+                        </div>
+                    </div>
+                    <div class="list">
+                        <label class="row-toggle">
+                            <span><span class="t1 block">Перезаписать, если панель там уже есть</span><span class="hint">Данные панели на новом сервере заменятся данными этой</span></span>
+                            <input type="checkbox" id="migOverwrite" class="switch">
+                        </label>
+                    </div>
+                    <p class="note"><span class="msi">lock</span><span>Пароль и ключ нужны только для этого переноса и нигде не сохраняются. Логин в панель на новом сервере останется тем же. Этот сервер продолжит работать, пока вы его не выключите.</span></p>
+                </div>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-text" data-mig="hide">Отмена</button>
+                    <button type="submit" class="btn btn-primary" id="btnStartMigrate"><span class="msi">rocket_launch</span><span>Начать перенос</span></button>
+                </div>
+            </form>
+
+            <div id="migrateProgress" class="mig-view" hidden>
+                <div class="modal-body modal-scroll space-y-5">
+                    <div class="mig-hero">
+                        <div class="mig-orb" id="migOrb" data-state="running"><span class="msi">rocket_launch</span></div>
+                        <div class="min-w-0">
+                            <div class="mig-title" id="migTitle">Переносим панель</div>
+                            <div class="mig-sub" id="migSub">0:00</div>
+                        </div>
+                    </div>
+                    <div class="mig-bar" id="migBar"><span></span></div>
+                    <ol class="mig-steps" id="migSteps"></ol>
+                    <div id="migResult"></div>
+                    <details class="mig-log" id="migLogBox">
+                        <summary><span class="msi">chevron_right</span>Журнал</summary>
+                        <pre class="code" id="migLog"></pre>
+                    </details>
+                </div>
+                <div class="modal-foot" id="migFoot"></div>
             </div>
         </div>
     </div>

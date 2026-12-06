@@ -37,6 +37,7 @@ from app.database import (
 from app.nginx_manager import apply_nginx_config, generate_nginx_config
 from app.monitor import monitor
 from app import notifier as notifier_mod
+from app import migrator
 from app.notifier import notifier, get_log_config, save_log_config, build_daily_report
 from app.sysstats import sysstats
 from app.auth import (
@@ -586,6 +587,36 @@ async def api_save_backup_schedule(payload: BackupScheduleRequest, _: str = Depe
     cfg = await get_backup_schedule()
     msg = f"Автобекапы включены, следующий: {cfg['next_run']}" if cfg["enabled"] else "Автобекапы выключены"
     return {"success": True, "message": msg, "schedule": cfg}
+
+class MigrateRequest(BaseModel):
+    host: str = Field(..., min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.\-:\[\]]+$")
+    port: int = Field(22, ge=1, le=65535)
+    username: str = Field("root", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._\-]+$")
+    password: str = Field("", max_length=512)
+    private_key: str = Field("", max_length=16384)
+    passphrase: str = Field("", max_length=512)
+    overwrite: bool = False
+
+@app.get("/api/migrate")
+async def api_migrate_status(_: str = Depends(require_auth)):
+    return migrator.current.to_dict() if migrator.current else {"state": "idle"}
+
+@app.post("/api/migrate")
+async def api_migrate_start(payload: MigrateRequest, _: str = Depends(require_auth)):
+    if not payload.password and not payload.private_key.strip():
+        raise HTTPException(status_code=400, detail="Укажите пароль или SSH-ключ")
+    try:
+        job = migrator.start(payload.host.strip("[]"), payload.port, payload.username, payload.password,
+                             payload.private_key, payload.passphrase, payload.overwrite)
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"success": True, "message": "Перенос начат", "job": job.to_dict()}
+
+@app.post("/api/migrate/cancel")
+async def api_migrate_cancel(_: str = Depends(require_auth)):
+    if not migrator.cancel():
+        raise HTTPException(status_code=400, detail="Перенос не идёт")
+    return {"success": True, "message": "Перенос отменяется"}
 
 @app.get("/api/backups/{filename}/download")
 async def api_download_backup(filename: str, _: str = Depends(require_auth)):
