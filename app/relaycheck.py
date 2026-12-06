@@ -105,19 +105,15 @@ def verdict(r: Dict[str, Any], listen_port: int, proxy_protocol: bool, server_ip
         return "error", f"Напрямую нода отвечает, а через релей нет: {hint}"
     if r["relay"] != "ok":
         return "warn", f"Нода принимает соединение, но TLS с SNI {r['domain']} не проходит ни напрямую, ни через релей. Проверьте домен ноды (serverNames в Reality)"
-    if r["dns_here"] is False:
-        dns = ", ".join(r["dns"]) or "никуда"
-        return "warn", f"Через релей работает, но домен {r['domain']} указывает на {dns}, а не на этот сервер: клиенты идут не сюда. Обновите A-запись"
     return "ok", "Работает через релей"
 
 
 async def check_node(node: Dict[str, Any], listen_port: int, ips: Set[str], proxy_protocol: bool, server_ip: str) -> Dict[str, Any]:
     domain = node["domain"].strip().lower()
     host, port = node["upstream_host"].strip(), int(node["port"])
-    dns, up_ips = await asyncio.gather(resolve(domain), resolve(host))
+    up_ips = await resolve(host)
     r: Dict[str, Any] = {
         "id": node["id"], "name": node["name"], "domain": domain, "upstream": f"{host}:{port}",
-        "dns": sorted(dns), "dns_here": bool(dns & ips) if dns else False,
         "loop": bool(up_ips & ips),
     }
     if r["loop"]:

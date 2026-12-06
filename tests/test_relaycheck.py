@@ -5,7 +5,7 @@ from app.relaycheck import verdict
 
 
 def v(**kw):
-    r = {"upstream": "n.com:443", "domain": "a.com", "loop": False, "direct": "ok", "relay": "ok", "dns_here": True, "dns": ["5.5.5.5"], **kw}
+    r = {"upstream": "n.com:443", "domain": "a.com", "loop": False, "direct": "ok", "relay": "ok", **kw}
     return verdict(r, 443, False, "9.9.9.9")
 
 
@@ -18,7 +18,6 @@ assert "ничего не слушает" in v(direct="refused")[1]
 assert "не принимает соединения на порту 443" in v(relay="refused")[1]
 assert "Напрямую нода отвечает" in v(relay="fail")[1]
 assert v(direct="fail", relay="fail")[0] == "warn"
-assert v(dns_here=False)[0] == "warn" and "A-запись" in v(dns_here=False)[1]
 
 # a node whose upstream does not resolve is dropped instead of taking the whole relay down
 nodes = [{"name": "ok", "upstream_host": "1.2.3.4", "port": 443}, {"name": "gone", "upstream_host": "dead.example", "port": 443}]

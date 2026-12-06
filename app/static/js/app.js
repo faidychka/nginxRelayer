@@ -1019,7 +1019,7 @@ async function runRelayCheck() {
     orb.dataset.state = 'running';
     orb.innerHTML = '<span class="msi">network_check</span>';
     document.getElementById('rcTitle').textContent = 'Проверяем ноды';
-    document.getElementById('rcSub').textContent = 'DNS, ответ ноды напрямую и через релей';
+    document.getElementById('rcSub').textContent = 'Ответ ноды напрямую и через релей';
     nginx.innerHTML = '';
     list.innerHTML = relayCheckRows(enabled);
     btn.disabled = true;
@@ -1039,8 +1039,7 @@ async function runRelayCheck() {
             if (!li) return;
             li.dataset.state = n.state === 'ok' ? 'done' : n.state;
             li.querySelector('.mig-dot').innerHTML = `<span class="msi">${n.state === 'ok' ? 'check' : n.state === 'warn' ? 'priority_high' : 'close'}</span>`;
-            const dns = n.dns.length ? n.dns.join(', ') : 'нет записи';
-            li.querySelector('.mig-detail').innerHTML = `${escapeHtml(n.text)}<br><span class="t3">DNS → ${escapeHtml(dns)} · напрямую: ${RC_PROBE[n.direct] || n.direct} · через релей: ${RC_PROBE[n.relay] || n.relay}</span>`;
+            li.querySelector('.mig-detail').innerHTML = `${escapeHtml(n.text)}<br><span class="t3">${escapeHtml(n.upstream)} · напрямую: ${RC_PROBE[n.direct] || n.direct} · через релей: ${RC_PROBE[n.relay] || n.relay}</span>`;
         }, 250 + i * 180));
         setTimeout(() => {
             const bad = data.total - data.ok;
@@ -1188,7 +1187,6 @@ function renderMigration(job) {
     } else if (job.state === 'done') {
         const r = job.result;
         const url = escapeHtml(r.url);
-        const dns = r.panel_domain ? `домен панели <code>${escapeHtml(r.panel_domain)}</code> и домены нод` : 'домены нод';
         const ports = (r.ports || []).map((p, i) => {
             const icon = p.status === 'open' ? 'check' : p.status === 'refused' ? 'priority_high' : 'block';
             return `<div class="port ${p.status}${p.required ? '' : ' optional'}" style="animation-delay:${i * 80}ms">
@@ -1207,7 +1205,7 @@ function renderMigration(job) {
             <div class="hint" style="margin-top:4px">Логин тот же: <code>${escapeHtml(r.user)}</code>, пароль тоже прежний. Перенесено нод: ${r.nodes}</div>
             ${ports ? `<div class="port-grid">${ports}</div>` : ''}${portHelp}${relayHtml}
             <ol class="steps">
-                <li>Направьте DNS-записи (A) на новый IP: ${dns}</li>
+                <li>Клиенты подключаются к релею по его адресу: замените старый IP на новый в хостах Remnawave (адрес в подписках)${r.panel_domain ? `, A-запись домена панели <code>${escapeHtml(r.panel_domain)}</code> тоже на новый IP` : ''}</li>
                 <li>Откройте новую панель и проверьте, что ноды в сети</li>
                 <li>Когда всё работает, выключите панель здесь: <code>docker compose down</code></li>
             </ol></div>`;
