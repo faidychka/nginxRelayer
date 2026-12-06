@@ -451,6 +451,14 @@
                         <div id="backupEmptyState" class="hidden well text-center t3 text-sm">Архивов пока нет</div>
                     </div>
 
+                    <div class="danger-zone">
+                        <div class="flex-1 min-w-0">
+                            <div class="t1 font-medium">Удалить Nginx Relay с сервера</div>
+                            <div class="hint">Контейнер, образ, ноды, сертификаты, бекапы и папка панели. Docker остаётся</div>
+                        </div>
+                        <button type="button" id="btnOpenUninstall" class="btn btn-danger-fill btn-sm"><span class="msi">delete_forever</span><span class="hidden sm:inline">Удалить</span></button>
+                    </div>
+
                 </div>
 
                 <div id="paneSettingsTelegram" class="tab-pane hidden space-y-6">
@@ -635,6 +643,42 @@
             <div class="modal-foot">
                 <button type="button" class="btn btn-text" id="btnCloseSettingsModalBtn">Закрыть</button>
             </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="uninstallModal">
+        <div class="modal-box">
+            <div class="modal-head">
+                <h3 class="h3">Удаление с сервера</h3>
+                <button type="button" class="btn btn-icon" data-un="hide" title="Закрыть"><span class="msi">close</span></button>
+            </div>
+            <form id="uninstallForm" autocomplete="off">
+                <div class="modal-body space-y-4">
+                    <div class="mig-hero">
+                        <div class="mig-orb" id="unOrb" data-state="error"><span class="msi">delete_forever</span></div>
+                        <div class="min-w-0">
+                            <div class="mig-title" id="unTitle">Удалить панель полностью?</div>
+                            <div class="mig-sub" id="unSub">Это нельзя отменить</div>
+                        </div>
+                    </div>
+                    <div id="unBody" class="space-y-4">
+                        <ol class="steps">
+                            <li>Остановится nginx: все ноды перестанут работать через этот сервер</li>
+                            <li>Удалятся контейнер, образ и логи</li>
+                            <li>Удалятся база с нодами, настройки, сертификаты, бекапы и сама папка панели</li>
+                        </ol>
+                        <label class="check"><input type="checkbox" id="unSendBackup" checked><span>Сначала отправить бекап в Telegram</span></label>
+                        <div class="field">
+                            <div class="tf"><input type="password" id="unPassword" maxlength="256" autocomplete="current-password" required class="tf-input mono" placeholder=" "><label for="unPassword">Пароль от панели</label></div>
+                        </div>
+                    </div>
+                    <div id="unResult"></div>
+                </div>
+                <div class="modal-foot" id="unFoot">
+                    <button type="button" class="btn btn-text" data-un="hide">Отмена</button>
+                    <button type="submit" class="btn btn-danger-fill" id="btnUninstall"><span class="msi">delete_forever</span><span>Удалить навсегда</span></button>
+                </div>
+            </form>
         </div>
     </div>
 

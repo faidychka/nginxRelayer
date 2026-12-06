@@ -613,6 +613,36 @@ class MigrateRequest(BaseModel):
     passphrase: str = Field("", max_length=512)
     overwrite: bool = False
 
+# install.sh puts a systemd path unit on the host that runs uninstall.sh once this file appears
+UNINSTALL_FLAG = Path(__file__).resolve().parent.parent / "data" / ".uninstall"
+UNINSTALL_WAIT = 15
+
+
+class UninstallRequest(BaseModel):
+    password: str = Field(..., max_length=256)
+    send_backup: bool = False
+
+
+@app.post("/api/uninstall")
+async def api_uninstall(payload: UninstallRequest, user: str = Depends(require_auth)):
+    if not check_credentials(user, payload.password):
+        raise HTTPException(status_code=403, detail="Неверный пароль")
+    if payload.send_backup:
+        backup = await create_backup("Перед удалением панели", send_tg=True)
+        if not backup["telegram_sent"]:
+            reason = backup["telegram_error"] or "Telegram не настроен"
+            raise HTTPException(status_code=502, detail=f"Бекап не ушёл в Telegram ({reason}), удаление отменено")
+    await notifier_mod.panel_event("Панель удаляется с сервера", f"Запросил {user}", ok=False)
+    UNINSTALL_FLAG.write_text(str(time.time()))
+    # uninstall.sh removes the flag first; if it is still here the host hook is not installed
+    for _ in range(UNINSTALL_WAIT * 2):
+        await asyncio.sleep(0.5)
+        if not UNINSTALL_FLAG.exists():
+            return {"ok": True}
+    UNINSTALL_FLAG.unlink(missing_ok=True)  # never leave it for a hook installed later
+    return {"ok": False, "command": "sudo bash /opt/nginxRelayer/uninstall.sh"}
+
+
 @app.post("/api/relay/check")
 async def api_relay_check(_: str = Depends(require_auth)):
     return await relaycheck.run_check()

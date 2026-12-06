@@ -30,6 +30,32 @@ if [ ! -f .env ]; then
 fi
 
 mkdir -p data
+
+# Удаление из панели: панель создаёт data/.uninstall, systemd на хосте запускает uninstall.sh
+if command -v systemctl >/dev/null 2>&1; then
+  DIR="$(pwd)"
+  rm -f data/.uninstall
+  cat > /etc/systemd/system/nginx-relayer-uninstall.service <<UNIT
+[Unit]
+Description=Nginx Relay: удаление по запросу из панели
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash ${DIR}/uninstall.sh --yes
+UNIT
+  cat > /etc/systemd/system/nginx-relayer-uninstall.path <<UNIT
+[Unit]
+Description=Nginx Relay: ждёт запроса на удаление из панели
+
+[Path]
+PathExists=${DIR}/data/.uninstall
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now nginx-relayer-uninstall.path
+fi
 docker compose up -d --build
 
 PORT=$(grep -E '^APP_PORT=' .env | cut -d= -f2)

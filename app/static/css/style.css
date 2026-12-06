@@ -497,3 +497,6 @@ select.tf-input { appearance: none; padding-right: 44px; cursor: pointer; }
 .port span:not(.msi) { font-size: 11px; color: var(--muted); }
 .mig-bar.warn > span { background-color: var(--warn); background-image: none; }
 .mig-result.error .t1 { color: var(--neg); }
+
+.btn-danger-fill { background: var(--neg); color: #fff; }
+.danger-zone { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent); background: color-mix(in srgb, var(--neg) 6%, transparent); }

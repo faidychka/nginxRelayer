@@ -927,6 +927,75 @@ async function saveBackupSchedule(event) {
 }
 
 // ==============================================================================
+// UNINSTALL
+// ==============================================================================
+
+function unState(state, title, sub, html = '') {
+    const orb = document.getElementById('unOrb');
+    orb.dataset.state = state;
+    orb.innerHTML = `<span class="msi">${{ running: 'delete_forever', done: 'check', warn: 'terminal', error: 'priority_high' }[state]}</span>`;
+    document.getElementById('unTitle').textContent = title;
+    document.getElementById('unSub').textContent = sub;
+    document.getElementById('unResult').innerHTML = html;
+}
+
+function bindUninstall() {
+    const modal = document.getElementById('uninstallModal');
+    if (!modal) return;
+    const form = document.getElementById('uninstallForm');
+    const body = document.getElementById('unBody');
+    const foot = document.getElementById('unFoot');
+    document.getElementById('btnOpenUninstall').addEventListener('click', () => {
+        form.reset();
+        document.getElementById('btnUninstall').hidden = false;
+        foot.querySelector('[data-un="hide"]').textContent = 'Отмена';
+        body.hidden = false;
+        foot.hidden = false;
+        unState('error', 'Удалить панель полностью?', 'Это нельзя отменить');
+        modal.classList.add('active');
+    });
+    modal.addEventListener('click', (e) => {
+        if (e.target.closest('[data-un="hide"]')) modal.classList.remove('active');
+    });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const password = document.getElementById('unPassword').value;
+        const sendBackup = document.getElementById('unSendBackup').checked;
+        body.hidden = true;
+        foot.hidden = true;
+        unState('running', 'Удаляем', sendBackup ? 'Бекап в Telegram, затем удаление' : 'Останавливаем панель');
+        let data;
+        try {
+            const resp = await fetch('/api/uninstall', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password, send_backup: sendBackup }),
+            });
+            data = await resp.json();
+            if (!resp.ok) {
+                body.hidden = false;
+                foot.hidden = false;
+                unState('error', 'Не удалено', data.detail || 'Ошибка');
+                return;
+            }
+        } catch (err) {
+            data = { ok: true };  // the server stopped the panel mid-request: that is the success path
+        }
+        if (data.ok) {
+            unState('done', 'Nginx Relay удалён', 'Панель больше не отвечает, страницу можно закрыть',
+                `<div class="mig-result"><div class="hint">Docker и правила фаервола остались на сервере. Если ноды нужны снова: поставьте панель заново и восстановите бекап${sendBackup ? ' из Telegram' : ''}.</div></div>`);
+        } else {
+            unState('warn', 'Удалите командой на сервере', 'Хук удаления ещё не установлен',
+                `<div class="mig-result warn"><div class="hint">Панель поставлена старым install.sh, и удалить себя изнутри контейнера не может. Выполните на сервере от root:</div>
+                <pre class="code" style="margin-top:8px"><code>${escapeHtml(data.command)}</code></pre>
+                <div class="hint" style="margin-top:6px">Если ставили не в /opt/nginxRelayer, замените путь на свою папку.</div></div>`);
+            foot.hidden = false;
+            foot.querySelector('[data-un="hide"]').textContent = 'Закрыть';
+            document.getElementById('btnUninstall').hidden = true;
+        }
+    });
+}
+
+// ==============================================================================
 // RELAY CHECK
 // ==============================================================================
 
@@ -1402,6 +1471,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
     bindMigration();
     bindRelayCheck();
+    bindUninstall();
     const bkForm = document.getElementById('formBackupSchedule');
     if (bkForm) bkForm.addEventListener('submit', saveBackupSchedule);
     const tgLogForm = document.getElementById('formTgLog');
