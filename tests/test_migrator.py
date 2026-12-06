@@ -1,5 +1,5 @@
 """Full migration against an in-process SSH server: password auth, commands, SFTP upload, archive contents."""
-import asyncio, os, shlex, sys, tarfile, tempfile, pathlib
+import asyncio, json, os, shlex, sys, tarfile, tempfile, pathlib
 tmp = pathlib.Path(tempfile.mkdtemp())
 os.environ["DB_PATH"] = str(tmp / "t.db")
 os.environ["NGINX_CONF_PATH"] = str(tmp / "nginx.conf")
@@ -19,7 +19,9 @@ data = tmp / "data"
 migrator.DATA_DIR = data
 nt.notifier.post = lambda *_: None
 
-state = {"existing": False, "commands": [], "archive": None, "ss": "", "ports": {}}
+RELAY_OK = {"relay_listening": True, "ok": 1, "total": 1, "nodes": [{"name": "NL", "domain": "a.com", "state": "ok", "text": "Работает через релей"}]}
+RELAY_BAD = {"relay_listening": True, "ok": 0, "total": 1, "nodes": [{"name": "NL", "domain": "a.com", "state": "error", "text": "нода не отвечает новому IP: проверьте бан"}]}
+state = {"existing": False, "commands": [], "archive": None, "ss": "", "ports": {}, "relay": RELAY_OK}
 
 
 async def fake_probe(host, port, timeout=5):
@@ -73,6 +75,8 @@ async def shell(process):
         out = "[+] Установка Docker...\n#5 Building image\n[+] Готово: http://1.2.3.4:8000\n"
     elif cmd.startswith("curl"):
         out = "200"
+    elif "app.relaycheck" in cmd:
+        out = "INFO noise\n" + json.dumps(state["relay"]) + "\n"
     process.stdout.write(out)
     process.exit(code)
 
@@ -93,7 +97,8 @@ async def main():
 
     job = await run(port=port)
     assert job.state == "done", (job.error, list(job.log))
-    assert [s["state"] for s in job.steps] == ["done"] * 7
+    assert [s["state"] for s in job.steps] == ["done"] * 8
+    assert job.result["relay"]["ok"] == 1 and job.steps[7]["detail"] == "Все 1 через релей"
     assert job.result["ports_ok"] and [p["port"] for p in job.result["ports"]] == [8000, 443, 80], job.result
     assert job.result["firewall"].startswith("ufw")
     assert job.steps[0]["detail"].startswith("SHA256:")
@@ -124,6 +129,13 @@ async def main():
     state["ports"] = {}
     again = await migrator.recheck_ports()
     assert again.result["ports_ok"] and again.steps[6]["state"] == "done"
+
+    # the node drops the new relay IP: migration still finishes, the relay step warns and logs why
+    state["relay"] = RELAY_BAD
+    dropped = await run(port=port)
+    assert dropped.state == "done" and dropped.steps[7]["state"] == "warn" and "0 из 1" in dropped.steps[7]["detail"]
+    assert any("NL" in l and "бан" in l for l in dropped.log), list(dropped.log)
+    state["relay"] = RELAY_OK
 
     state["existing"] = True
     taken = await run(port=port)

@@ -38,6 +38,7 @@ from app.nginx_manager import apply_nginx_config, generate_nginx_config
 from app.monitor import monitor
 from app import notifier as notifier_mod
 from app import migrator
+from app import relaycheck
 from app.notifier import notifier, get_log_config, save_log_config, build_daily_report
 from app.sysstats import sysstats
 from app.auth import (
@@ -76,6 +77,18 @@ ASSET_VERSION = str(int(max(
 )))
 
 
+async def nginx_retry_loop():
+    """The first apply can fail at boot (network or DNS not up yet). Until it works nothing relays, so keep trying."""
+    for attempt in range(1, 61):
+        await asyncio.sleep(min(10 * attempt, 60))
+        ok, msg = await apply_nginx_config()
+        logger.info(f"Nginx retry #{attempt}: {msg}")
+        if ok:
+            await notifier_mod.panel_event("nginx заработал", f"Конфиг применён с попытки {attempt + 1}. {msg}")
+            return
+    await notifier_mod.panel_event("nginx так и не запустился", msg, ok=False)
+
+
 async def cert_renewal_loop():
     """Let's Encrypt certs live 90 days; certbot --keep-until-expiring renews only in the last 30."""
     while True:
@@ -108,6 +121,7 @@ async def lifespan(app: FastAPI):
     monitor.start()
     renew_task = asyncio.create_task(cert_renewal_loop())
     backup_task = asyncio.create_task(auto_backup_loop())
+    nginx_task = asyncio.create_task(nginx_retry_loop()) if not success else None
     notifier.start(monitor)
     nodes_now = await get_all_nodes()
     await notifier_mod.panel_event(
@@ -121,6 +135,8 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down monitor...")
     renew_task.cancel()
     backup_task.cancel()
+    if nginx_task:
+        nginx_task.cancel()
     await notifier.stop()
     await monitor.stop()
 
@@ -596,6 +612,10 @@ class MigrateRequest(BaseModel):
     private_key: str = Field("", max_length=16384)
     passphrase: str = Field("", max_length=512)
     overwrite: bool = False
+
+@app.post("/api/relay/check")
+async def api_relay_check(_: str = Depends(require_auth)):
+    return await relaycheck.run_check()
 
 @app.get("/api/migrate")
 async def api_migrate_status(_: str = Depends(require_auth)):

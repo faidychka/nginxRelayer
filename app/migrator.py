@@ -4,6 +4,7 @@ copies data (nodes, settings, certificates) and the login, starts it and checks 
 Server credentials live only in the running coroutine: they are never stored or logged."""
 import asyncio
 import io
+import json
 import logging
 import os
 import re
@@ -38,6 +39,7 @@ STEPS = (
     ("start", "Установка и запуск"),
     ("verify", "Проверка панели"),
     ("network", "Доступность извне"),
+    ("relay", "Ноды через новый сервер"),
 )
 # processes that may hold our ports: system nginx is stopped by install.sh, our own panel is replaced
 OWN_PROCESSES = {"nginx"}
@@ -273,6 +275,22 @@ def _fmt_size(n: int) -> str:
     return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
 
+async def remote_relay_check(r: "Remote") -> Optional[Dict[str, Any]]:
+    """Runs app.relaycheck inside the new container. nginx may still be coming up, so wait for it to listen."""
+    data = None
+    for _ in range(6):
+        out = await r.run("docker exec nginx-relayer python -m app.relaycheck", check=False, quiet=True, timeout=120)
+        line = next((l for l in reversed(out.splitlines()) if l.startswith("{")), "")
+        try:
+            data = json.loads(line)
+        except ValueError:
+            data = None
+        if data and data["relay_listening"]:
+            break
+        await asyncio.sleep(5)
+    return data
+
+
 async def _migrate(job: Job, host: str, port: int, username: str, password: str,
                    private_key: str, passphrase: str, overwrite: bool):
     from app import notifier as notifier_mod
@@ -397,6 +415,19 @@ async def _migrate(job: Job, host: str, port: int, username: str, password: str,
         job.add_log(f"Порты снаружи: {detail}")
         job.done(detail, state="done" if ok else "warn")
 
+        # 8. relay: from the new server, check every node directly and through its own nginx
+        job.begin("relay", "Проверяем ноды с нового сервера")
+        relay = await remote_relay_check(r)
+        if relay is None:
+            job.done("Не удалось проверить: docker exec nginx-relayer python -m app.relaycheck", state="warn")
+        else:
+            bad = [n for n in relay["nodes"] if n["state"] != "ok"]
+            for n in bad:
+                job.add_log(f"✗ {n['name']} ({n['domain']}): {n['text']}")
+            job.done(f"Работают {relay['ok']} из {relay['total']}" if bad or not relay["relay_listening"]
+                     else f"Все {relay['total']} через релей",
+                     state="warn" if bad or not relay["relay_listening"] else "done")
+
         panel = await get_panel_settings()
         job.result = {
             "url": url,
@@ -406,6 +437,7 @@ async def _migrate(job: Job, host: str, port: int, username: str, password: str,
             "ports": results,
             "ports_ok": ok,
             "firewall": fw,
+            "relay": relay,
         }
         job.state, job.finished = "done", time.time()
         job.add_log(f"✓ Готово: {url}")

@@ -927,6 +927,85 @@ async function saveBackupSchedule(event) {
 }
 
 // ==============================================================================
+// RELAY CHECK
+// ==============================================================================
+
+const RC_PROBE = { ok: 'отвечает', fail: 'TLS не прошёл', refused: 'порт закрыт', timeout: 'нет ответа', unreachable: 'недоступна', dns: 'не резолвится', skip: '—' };
+
+function relayCheckRows(nodes) {
+    return nodes.map((n, i) => `
+        <li class="mig-step" data-state="running" data-id="${n.id}" style="animation-delay:${i * 50}ms">
+            <span class="mig-dot"></span>
+            <div class="mig-body"><div class="mig-step-title">${escapeHtml(n.name)} <span class="mono t3" style="font-size:11px;font-weight:400">${escapeHtml(n.domain)}</span></div>
+            <div class="mig-detail">проверяем</div></div>
+        </li>`).join('');
+}
+
+async function runRelayCheck() {
+    const orb = document.getElementById('rcOrb');
+    const list = document.getElementById('rcList');
+    const nginx = document.getElementById('rcNginx');
+    const btn = document.getElementById('btnRelayRecheck');
+    const enabled = (cachedNodes || []).filter(n => n.enabled);
+    orb.dataset.state = 'running';
+    orb.innerHTML = '<span class="msi">network_check</span>';
+    document.getElementById('rcTitle').textContent = 'Проверяем ноды';
+    document.getElementById('rcSub').textContent = 'DNS, ответ ноды напрямую и через релей';
+    nginx.innerHTML = '';
+    list.innerHTML = relayCheckRows(enabled);
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/api/relay/check', { method: 'POST' });
+        if (!resp.ok) throw new Error();
+        const data = await resp.json();
+        if (!data.relay_listening || data.nginx.ok === false || (data.nginx.skipped || []).length) {
+            const msg = !data.relay_listening
+                ? `nginx не слушает порт ${data.listen_port}, ретрансляция не работает совсем.${data.nginx.message ? ' Последняя попытка применить конфиг: ' + escapeHtml(data.nginx.message) : ''}`
+                : escapeHtml(data.nginx.message);
+            nginx.innerHTML = `<div class="mig-result ${data.relay_listening ? 'warn' : 'error'}"><div class="t1">${data.relay_listening ? 'nginx: есть замечания' : 'Релей не принимает соединения'}</div><div class="hint" style="margin-top:4px">${msg}</div></div>`;
+        }
+        list.innerHTML = relayCheckRows(data.nodes);
+        data.nodes.forEach((n, i) => setTimeout(() => {
+            const li = list.querySelector(`[data-id="${n.id}"]`);
+            if (!li) return;
+            li.dataset.state = n.state === 'ok' ? 'done' : n.state;
+            li.querySelector('.mig-dot').innerHTML = `<span class="msi">${n.state === 'ok' ? 'check' : n.state === 'warn' ? 'priority_high' : 'close'}</span>`;
+            const dns = n.dns.length ? n.dns.join(', ') : 'нет записи';
+            li.querySelector('.mig-detail').innerHTML = `${escapeHtml(n.text)}<br><span class="t3">DNS → ${escapeHtml(dns)} · напрямую: ${RC_PROBE[n.direct] || n.direct} · через релей: ${RC_PROBE[n.relay] || n.relay}</span>`;
+        }, 250 + i * 180));
+        setTimeout(() => {
+            const bad = data.total - data.ok;
+            const look = !data.relay_listening || data.nodes.some(n => n.state === 'error') ? 'error' : bad ? 'warn' : 'done';
+            orb.dataset.state = look;
+            orb.innerHTML = `<span class="msi">${look === 'done' ? 'check' : look === 'warn' ? 'priority_high' : 'close'}</span>`;
+            document.getElementById('rcTitle').textContent = data.total === 0 ? 'Нет включённых нод'
+                : bad ? `Работают ${data.ok} из ${data.total}` : 'Все ноды работают через релей';
+            document.getElementById('rcSub').textContent = `сервер ${data.server_ip || '—'} · порт ${data.listen_port}`;
+        }, 250 + data.nodes.length * 180);
+    } catch (e) {
+        orb.dataset.state = 'error';
+        orb.innerHTML = '<span class="msi">close</span>';
+        document.getElementById('rcTitle').textContent = 'Проверка не удалась';
+        list.innerHTML = '';
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function bindRelayCheck() {
+    const modal = document.getElementById('relayCheckModal');
+    if (!modal) return;
+    document.getElementById('btnRelayCheck').addEventListener('click', () => {
+        modal.classList.add('active');
+        runRelayCheck();
+    });
+    document.getElementById('btnRelayRecheck').addEventListener('click', runRelayCheck);
+    modal.addEventListener('click', (e) => {
+        if (e.target.closest('[data-rc="hide"]')) modal.classList.remove('active');
+    });
+}
+
+// ==============================================================================
 // MIGRATION TO A NEW SERVER
 // ==============================================================================
 
@@ -935,7 +1014,7 @@ let migAuth = 'password';
 let migLastId = null;
 const MIG_ICONS = { running: 'rocket_launch', done: 'check', warn: 'wifi_off', error: 'priority_high', cancelled: 'close' };
 const PORT_TEXT = { open: 'открыт', refused: 'ничего не слушает', filtered: 'закрыт снаружи' };
-const MIG_TITLES = { done: 'Панель перенесена', warn: 'Перенесено, но порты закрыты', error: 'Перенос остановлен', cancelled: 'Перенос отменён' };
+const MIG_TITLES = { done: 'Панель перенесена', warn: 'Перенесено, но есть проблемы', error: 'Перенос остановлен', cancelled: 'Перенос отменён' };
 const fmtElapsed = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function migShow(progress) {
@@ -983,7 +1062,8 @@ function renderMigration(job) {
         document.getElementById('migFoot').dataset.state = '';
     }
 
-    const look = job.state === 'done' && job.result.ports_ok === false ? 'warn' : job.state;
+    const relayBad = job.state === 'done' && job.result.relay && job.result.relay.nodes.some(n => n.state !== 'ok');
+    const look = job.state === 'done' && (job.result.ports_ok === false || relayBad) ? 'warn' : job.state;
     const orb = document.getElementById('migOrb');
     if (orb.dataset.state !== look) {
         orb.dataset.state = look;
@@ -1050,10 +1130,13 @@ function renderMigration(job) {
         const refused = (r.ports || []).filter(p => p.status === 'refused').map(p => p.port).join(', ');
         const portHelp = (filtered ? `<p class="hint" style="margin-top:10px">Порт ${filtered} не отвечает снаружи. Фаервол на сервере панель уже настроила${r.firewall ? ` (${escapeHtml(r.firewall)})` : ''}, значит закрыто у хостинга: откройте TCP ${filtered} в его панели (firewall, security group) и нажмите «Проверить порты снова».</p>` : '')
             + (refused ? `<p class="hint" style="margin-top:6px">На порту ${refused} ничего не слушает: на новом сервере посмотрите <code>docker compose logs</code>.</p>` : '');
-        result.innerHTML = `<div class="mig-result${r.ports_ok === false ? ' warn' : ''}">
+        const relayBad = r.relay ? r.relay.nodes.filter(n => n.state !== 'ok') : [];
+        const relayHtml = relayBad.length ? `<p class="hint" style="margin-top:10px"><b>Не работают через новый сервер (${relayBad.length} из ${r.relay.total}):</b></p>
+            <ul class="hint" style="margin:4px 0 0 18px;list-style:disc">${relayBad.map(n => `<li><b>${escapeHtml(n.name)}</b>: ${escapeHtml(n.text)}</li>`).join('')}</ul>` : '';
+        result.innerHTML = `<div class="mig-result${r.ports_ok === false || relayBad.length ? ' warn' : ''}">
             <div class="t1">Новая панель работает: <a class="link mono" href="${url}" target="_blank" rel="noopener">${url}</a></div>
             <div class="hint" style="margin-top:4px">Логин тот же: <code>${escapeHtml(r.user)}</code>, пароль тоже прежний. Перенесено нод: ${r.nodes}</div>
-            ${ports ? `<div class="port-grid">${ports}</div>` : ''}${portHelp}
+            ${ports ? `<div class="port-grid">${ports}</div>` : ''}${portHelp}${relayHtml}
             <ol class="steps">
                 <li>Направьте DNS-записи (A) на новый IP: ${dns}</li>
                 <li>Откройте новую панель и проверьте, что ноды в сети</li>
@@ -1318,6 +1401,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const streamForm = document.getElementById('formStreamSettings');
     if (streamForm) streamForm.addEventListener('submit', saveStreamSettings);
     bindMigration();
+    bindRelayCheck();
     const bkForm = document.getElementById('formBackupSchedule');
     if (bkForm) bkForm.addEventListener('submit', saveBackupSchedule);
     const tgLogForm = document.getElementById('formTgLog');

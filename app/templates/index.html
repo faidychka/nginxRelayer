@@ -125,11 +125,14 @@
                     <h2 class="h2">Ноды</h2>
                     <p class="t3 text-sm mt-1">nginx читает SNI из ClientHello и пересылает TCP-поток на нужный сервер, не расшифровывая его</p>
                 </div>
+                <div class="flex flex-wrap items-center gap-3">
+                <button type="button" id="btnRelayCheck" class="btn btn-tonal btn-sm"><span class="msi">network_check</span><span>Проверить ретрансляцию</span></button>
                 <div class="seg" title="Частота обновления">
                     <span class="seg-label"><span class="led led-on" id="pollingPulseDot"></span><span class="hidden sm:inline">Обновление</span></span>
                     <div class="segmented"><button type="button" class="poll-interval-btn" data-interval="2500">2,5 с</button>
                     <button type="button" class="poll-interval-btn active" data-interval="30000">30 с</button>
                     <button type="button" class="poll-interval-btn" data-interval="300000">5 мин</button></div>
+                </div>
                 </div>
             </div>
 
@@ -631,6 +634,30 @@
 
             <div class="modal-foot">
                 <button type="button" class="btn btn-text" id="btnCloseSettingsModalBtn">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="relayCheckModal">
+        <div class="modal-box modal-lg">
+            <div class="modal-head">
+                <h3 class="h3">Проверка ретрансляции</h3>
+                <button type="button" class="btn btn-icon" data-rc="hide" title="Закрыть"><span class="msi">close</span></button>
+            </div>
+            <div class="modal-body modal-scroll space-y-5">
+                <div class="mig-hero">
+                    <div class="mig-orb" id="rcOrb" data-state="running"><span class="msi">network_check</span></div>
+                    <div class="min-w-0">
+                        <div class="mig-title" id="rcTitle">Проверяем ноды</div>
+                        <div class="mig-sub" id="rcSub">DNS, ответ ноды напрямую и через релей</div>
+                    </div>
+                </div>
+                <div id="rcNginx"></div>
+                <ol class="mig-steps" id="rcList"></ol>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-text" data-rc="hide">Закрыть</button>
+                <button type="button" class="btn btn-primary" id="btnRelayRecheck"><span class="msi">refresh</span><span>Проверить снова</span></button>
             </div>
         </div>
     </div>

@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 import datetime
@@ -310,113 +311,135 @@ async def ensure_stream_module_installed() -> bool:
 
     return False
 
+# result of the last apply, shown by the relay check
+last_apply: Dict[str, Any] = {"ok": None, "message": "", "at": 0.0, "skipped": []}
+
+
 async def apply_nginx_config() -> Tuple[bool, str]:
     """
-    Gathers enabled nodes, builds config, validates with nginx -t,
-    and applies with reload. If validation fails, rolls back.
+    Gathers enabled nodes, builds config, validates with nginx -t and applies with reload.
+    A node whose upstream does not resolve is left out instead of failing the whole relay.
     Thread/async safe with nginx_lock.
     """
     async with nginx_lock:
         nodes = await get_enabled_nodes()
-        panel_settings = await get_panel_settings()
-        new_config_text = generate_nginx_config(nodes, panel_settings, await get_stream_settings())
+        skipped: List[Dict[str, Any]] = []
+        while True:
+            ok, msg = await _apply_nodes(nodes)
+            m = re.search(r'host not found in upstream "([^"]+)"', msg)
+            bad = [n for n in nodes if m and f"{n['upstream_host'].strip()}:{n['port']}" == m.group(1)]
+            if ok or not bad:
+                break
+            skipped += bad
+            nodes = [n for n in nodes if n not in bad]
+        if skipped:
+            names = ", ".join(f"{n['name']} ({n['upstream_host']})" for n in skipped)
+            msg += f". Пропущены ноды, чей адрес не резолвится: {names}"
+        last_apply.update(ok=ok, message=msg, at=time.time(), skipped=[n["name"] for n in skipped])
+        return ok, msg
 
-        # Dev / fallback mode if nginx is not available on this host
-        if not IS_NGINX_AVAILABLE:
-            dev_conf_path = NGINX_CONF_PATH
-            try:
-                dev_conf_path.parent.mkdir(parents=True, exist_ok=True)
-                dev_conf_path.write_text(new_config_text, encoding="utf-8")
-                return True, "Configuration generated (Development/Simulation Mode - Nginx binary not active)"
-            except Exception as e:
-                return False, f"Failed to write mock config: {str(e)}"
 
-        # Production mode on Linux with Nginx
-        conf_path = NGINX_CONF_PATH
-        conf_dir = conf_path.parent
-        conf_dir.mkdir(parents=True, exist_ok=True)
-        NGINX_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+async def _apply_nodes(nodes: List[Dict[str, Any]]) -> Tuple[bool, str]:
+    """Builds the config for these nodes, validates it with nginx -t, applies with reload; rolls back on failure."""
+    panel_settings = await get_panel_settings()
+    new_config_text = generate_nginx_config(nodes, panel_settings, await get_stream_settings())
 
-        tmp_conf_path = conf_dir / "nginx.conf.tmp"
-        bak_conf_path = conf_dir / "nginx.conf.bak"
-
+    # Dev / fallback mode if nginx is not available on this host
+    if not IS_NGINX_AVAILABLE:
+        dev_conf_path = NGINX_CONF_PATH
         try:
-            # 1. Write proposed config to temporary file
-            tmp_conf_path.write_text(new_config_text, encoding="utf-8")
+            dev_conf_path.parent.mkdir(parents=True, exist_ok=True)
+            dev_conf_path.write_text(new_config_text, encoding="utf-8")
+            return True, "Configuration generated (Development/Simulation Mode - Nginx binary not active)"
+        except Exception as e:
+            return False, f"Failed to write mock config: {str(e)}"
 
-            # 2. Test temp configuration
-            test_proc = await asyncio.create_subprocess_exec(
-                NGINX_BIN, "-t", "-c", str(tmp_conf_path),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE
-            )
-            stdout, stderr = await test_proc.communicate()
+    # Production mode on Linux with Nginx
+    conf_path = NGINX_CONF_PATH
+    conf_dir = conf_path.parent
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    NGINX_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    tmp_conf_path = conf_dir / "nginx.conf.tmp"
+    bak_conf_path = conf_dir / "nginx.conf.bak"
+
+    try:
+        # 1. Write proposed config to temporary file
+        tmp_conf_path.write_text(new_config_text, encoding="utf-8")
+
+        # 2. Test temp configuration
+        test_proc = await asyncio.create_subprocess_exec(
+            NGINX_BIN, "-t", "-c", str(tmp_conf_path),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
+        stdout, stderr = await test_proc.communicate()
+
+        if test_proc.returncode != 0:
+            err_msg = stderr.decode().strip() or stdout.decode().strip()
+
+            # If missing stream directive, attempt auto-enabling/installing stream module and re-test
+            if 'unknown directive "stream"' in err_msg:
+                installed = await ensure_stream_module_installed()
+                if installed:
+                    retry_proc = await asyncio.create_subprocess_exec(
+                        NGINX_BIN, "-t", "-c", str(tmp_conf_path),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE
+                    )
+                    r_out, r_err = await retry_proc.communicate()
+                    if retry_proc.returncode == 0:
+                        test_proc = retry_proc
+                        err_msg = ""
+                    else:
+                        err_msg = r_err.decode().strip() or r_out.decode().strip()
 
             if test_proc.returncode != 0:
-                err_msg = stderr.decode().strip() or stdout.decode().strip()
-
-                # If missing stream directive, attempt auto-enabling/installing stream module and re-test
+                if tmp_conf_path.exists():
+                    tmp_conf_path.unlink()
                 if 'unknown directive "stream"' in err_msg:
-                    installed = await ensure_stream_module_installed()
-                    if installed:
-                        retry_proc = await asyncio.create_subprocess_exec(
-                            NGINX_BIN, "-t", "-c", str(tmp_conf_path),
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE
-                        )
-                        r_out, r_err = await retry_proc.communicate()
-                        if retry_proc.returncode == 0:
-                            test_proc = retry_proc
-                            err_msg = ""
-                        else:
-                            err_msg = r_err.decode().strip() or r_out.decode().strip()
+                    return False, (
+                        "Модуль Nginx Stream не установлен. "
+                        "Выполните в терминале: apt-get install -y libnginx-mod-stream && systemctl restart nginx"
+                    )
+                return False, f"Nginx validation failed: {err_msg}"
 
-                if test_proc.returncode != 0:
-                    if tmp_conf_path.exists():
-                        tmp_conf_path.unlink()
-                    if 'unknown directive "stream"' in err_msg:
-                        return False, (
-                            "Модуль Nginx Stream не установлен. "
-                            "Выполните в терминале: apt-get install -y libnginx-mod-stream && systemctl restart nginx"
-                        )
-                    return False, f"Nginx validation failed: {err_msg}"
+        # 3. Backup existing configuration if present
+        if conf_path.exists():
+            shutil.copy2(conf_path, bak_conf_path)
 
-            # 3. Backup existing configuration if present
-            if conf_path.exists():
-                shutil.copy2(conf_path, bak_conf_path)
+        # 4. Atomic move tmp to destination
+        tmp_conf_path.replace(conf_path)
 
-            # 4. Atomic move tmp to destination
-            tmp_conf_path.replace(conf_path)
+        # 5. Reload Nginx
+        reload_proc = await asyncio.create_subprocess_exec(
+            NGINX_BIN, "-s", "reload",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
+        r_stdout, r_stderr = await reload_proc.communicate()
 
-            # 5. Reload Nginx
-            reload_proc = await asyncio.create_subprocess_exec(
-                NGINX_BIN, "-s", "reload",
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE
+        if reload_proc.returncode != 0:
+            # nginx master not running (crashed / first start): start it with the new config
+            start_proc = await asyncio.create_subprocess_exec(
+                NGINX_BIN, stdout=subprocess.PIPE, stderr=subprocess.PIPE
             )
-            r_stdout, r_stderr = await reload_proc.communicate()
+            await start_proc.communicate()
+            if start_proc.returncode == 0:
+                return True, "Nginx was not running, started with the new configuration"
 
-            if reload_proc.returncode != 0:
-                # nginx master not running (crashed / first start): start it with the new config
-                start_proc = await asyncio.create_subprocess_exec(
-                    NGINX_BIN, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                )
-                await start_proc.communicate()
-                if start_proc.returncode == 0:
-                    return True, "Nginx was not running, started with the new configuration"
-
-            if reload_proc.returncode != 0:
-                # Rollback if reload fails
-                if bak_conf_path.exists():
-                    shutil.copy2(bak_conf_path, conf_path)
-                    await (await asyncio.create_subprocess_exec(NGINX_BIN, "-s", "reload")).communicate()
-                err_msg = r_stderr.decode().strip() or r_stdout.decode().strip()
-                return False, f"Nginx reload failed, rolled back: {err_msg}"
-
-            return True, "Nginx configuration applied and reloaded successfully"
-
-        except Exception as e:
-            # Emergency rollback
+        if reload_proc.returncode != 0:
+            # Rollback if reload fails
             if bak_conf_path.exists():
                 shutil.copy2(bak_conf_path, conf_path)
-            return False, f"Unexpected error applying Nginx config: {str(e)}"
+                await (await asyncio.create_subprocess_exec(NGINX_BIN, "-s", "reload")).communicate()
+            err_msg = r_stderr.decode().strip() or r_stdout.decode().strip()
+            return False, f"Nginx reload failed, rolled back: {err_msg}"
+
+        return True, "Nginx configuration applied and reloaded successfully"
+
+    except Exception as e:
+        # Emergency rollback
+        if bak_conf_path.exists():
+            shutil.copy2(bak_conf_path, conf_path)
+        return False, f"Unexpected error applying Nginx config: {str(e)}"
