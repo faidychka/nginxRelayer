@@ -29,5 +29,34 @@ async def main():
     snap = m.get_snapshot(await get_all_nodes())
     n = snap["nodes"][0]
     assert n["unique_clients"] == 3 and n["top_clients"][0]["ip"] == "1.1.1.1"
+
+    # ping: DNS is looked up once, and a DNS failure later does not break a node that answers
+    server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    ok, ms, err = await m.check_node_reachability("localhost", port)
+    assert ok and ms is not None and m.dns_cache["localhost"][0] == "127.0.0.1", (ok, err)
+    m.dns_cache["node.invalid"] = ("127.0.0.1", 0)  # expired, and the name no longer resolves
+    assert (await m.check_node_reachability("node.invalid", port))[0]
+    assert (await m.check_node_reachability("other.invalid", port))[2] == "адрес ноды не находится в DNS"
+    server.close()
+    assert mon.ping_error(asyncio.TimeoutError()).startswith("нет ответа")
+
+    # one failed check is loss, three in a row are an outage, one success brings the node back
+    res = [(True, 40.0, "")]
+    async def fake(host, port, timeout=0): return res[0]
+    m.check_node_reachability = fake
+    nm = m.metrics[1]
+    await m.tick()
+    assert nm.status == "online" and nm.ping_ms == 40.0
+    res[0] = (False, None, "нет ответа")
+    await m.tick(); await m.tick()
+    n = m.get_snapshot(await get_all_nodes())["nodes"][0]
+    assert n["status"] == "online" and n["ping_ms"] == 40.0 and n["ping_loss"] == 67 and n["history"][-1]["ping"] is None, n
+    await m.tick()
+    n = m.get_snapshot(await get_all_nodes())["nodes"][0]
+    assert n["status"] == "offline" and n["ping_ms"] is None and n["ping_error"] == "нет ответа", n
+    res[0] = (True, 41.0, "")
+    await m.tick()
+    assert nm.status == "online" and nm.fails == 0 and nm.ping_error == ""
     print("monitor ok")
 asyncio.run(main())

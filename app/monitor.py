@@ -1,5 +1,7 @@
 import asyncio
+import errno
 import logging
+import socket
 import time
 import os
 from collections import deque
@@ -12,6 +14,39 @@ from app import notifier as notifier_mod
 logger = logging.getLogger("nginx_relay.monitor")
 READ_CHUNK = 8 * 1024 * 1024  # max log bytes parsed per tick, rest is picked up next tick
 MAX_TRACKED_IPS = 5000
+PING_TIMEOUT = 4.0          # covers two lost SYNs: Linux resends after 1 s and 3 s
+PING_TIMEOUT_OFFLINE = 1.5  # a node already known to be down must not slow every tick
+FAILS_TO_OFFLINE = 3
+DNS_TTL, DNS_RETRY = 300, 30
+
+
+def conntrack_usage() -> Optional[float]:
+    """Share of the kernel connection table in use; when it is full, new packets are dropped."""
+    try:
+        base = "/proc/sys/net/netfilter/nf_conntrack_"
+        with open(base + "count") as c, open(base + "max") as m:
+            return int(c.read()) / int(m.read())
+    except (OSError, ValueError, ZeroDivisionError):
+        return None
+
+
+def ping_error(e: BaseException) -> str:
+    if isinstance(e, socket.gaierror):
+        return "адрес ноды не находится в DNS"
+    if isinstance(e, (TimeoutError, asyncio.TimeoutError)):  # separate classes before Python 3.11
+        usage = conntrack_usage()
+        if usage and usage >= 0.95:
+            return f"нет ответа, таблица соединений релея заполнена на {usage:.0%} (nf_conntrack_max)"
+        return "нет ответа"
+    if isinstance(e, ConnectionRefusedError):
+        return "порт закрыт"
+    code = getattr(e, "errno", None)
+    if code == errno.EADDRNOTAVAIL:
+        return "на релее кончились исходящие порты"
+    if code in (errno.EMFILE, errno.ENFILE):
+        return "на релее кончились файловые дескрипторы"
+    return str(e) or type(e).__name__
+
 
 class NodeMetrics:
     def __init__(self, node_id: int, domain: str, total_rx: int = 0, total_tx: int = 0):
@@ -19,6 +54,9 @@ class NodeMetrics:
         self.domain = domain.lower()
         self.status = "unknown"  # online, offline, disabled
         self.ping_ms: Optional[float] = None
+        self.ping_error: str = ""
+        self.fails: int = 0  # failed checks in a row
+        self.recent_checks: deque = deque(maxlen=30)
         self.rx_speed: float = 0.0  # bytes/sec
         self.tx_speed: float = 0.0  # bytes/sec
         self.peak_rx: float = 0.0   # peak bytes/sec
@@ -56,6 +94,7 @@ class SystemMonitor:
     def __init__(self):
         self.metrics: Dict[int, NodeMetrics] = {}
         self.domain_to_id: Dict[str, int] = {}
+        self.dns_cache: Dict[str, Tuple[str, float]] = {}  # host -> (ip, refresh after)
         self.log_file_offset: int = 0
         self.log_inode: Optional[int] = None
         self.is_running: bool = False
@@ -108,22 +147,37 @@ class SystemMonitor:
                     total_tx=node.get("total_tx_bytes", 0)
                 )
 
-    async def check_node_reachability(self, host: str, port: int) -> Tuple[bool, Optional[float]]:
-        start_t = time.perf_counter()
+    async def _resolve(self, host: str) -> str:
+        """Cached, and the last known IP survives a DNS failure: nginx keeps using it too."""
+        ip, refresh_at = self.dns_cache.get(host, ("", 0.0))
+        if ip and time.monotonic() < refresh_at:
+            return ip
+        ttl = DNS_TTL
         try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port),
-                timeout=1.5
-            )
+            infos = await asyncio.wait_for(
+                asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM), 3)
+            ip = min(infos, key=lambda i: i[0] != socket.AF_INET)[4][0]
+        except (OSError, asyncio.TimeoutError) as e:
+            if not ip:
+                raise socket.gaierror(str(e)) from e
+            ttl = DNS_RETRY
+        self.dns_cache[host] = (ip, time.monotonic() + ttl)
+        return ip
+
+    async def check_node_reachability(self, host: str, port: int, timeout: float = PING_TIMEOUT) -> Tuple[bool, Optional[float], str]:
+        try:
+            ip = await self._resolve(host.strip())
+            start_t = time.perf_counter()
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(ip, port), timeout)
             latency_ms = (time.perf_counter() - start_t) * 1000.0
             writer.close()
             try:
                 await writer.wait_closed()
             except Exception:
                 pass
-            return True, round(latency_ms, 1)
-        except Exception:
-            return False, None
+            return True, round(latency_ms, 1), ""
+        except Exception as e:
+            return False, None, ping_error(e)
 
     def _read_new_log_lines(self) -> List[str]:
         """
@@ -244,11 +298,12 @@ class SystemMonitor:
         check_tasks = []
         for node in nodes:
             if not node["enabled"]:
-                check_tasks.append(asyncio.sleep(0, result=(False, None)))
+                check_tasks.append(asyncio.sleep(0, result=(False, None, "")))
             else:
                 host = node["upstream_host"] or node["domain"]
                 port = node["port"]
-                check_tasks.append(self.check_node_reachability(host, port))
+                known_down = self.metrics[node["id"]].status == "offline"
+                check_tasks.append(self.check_node_reachability(host, port, PING_TIMEOUT_OFFLINE if known_down else PING_TIMEOUT))
 
         results = await asyncio.gather(*check_tasks, return_exceptions=True)
 
@@ -259,14 +314,21 @@ class SystemMonitor:
             if not metric:
                 continue
 
+            check_ping = None
             if not node["enabled"]:
                 metric.status = "disabled"
                 metric.ping_ms = None
+                metric.fails, metric.ping_error = 0, ""
+                metric.recent_checks.clear()
                 metric.offline_since, metric.alerted_down = None, False
             else:
                 metric.checks_total += 1
                 metric.day_checks += 1
-                if isinstance(res, tuple) and res[0]:
+                alive = isinstance(res, tuple) and res[0]
+                metric.recent_checks.append(alive)
+                if alive:
+                    check_ping = res[1]
+                    metric.fails, metric.ping_error = 0, ""
                     metric.checks_online += 1
                     metric.day_checks_online += 1
                     metric.status = "online"
@@ -279,8 +341,14 @@ class SystemMonitor:
                         await notifier_mod.node_up(node, down_for, res[1])
                     metric.offline_since, metric.alerted_down = None, False
                 else:
-                    metric.status = "offline"
-                    metric.ping_ms = None
+                    metric.fails += 1
+                    metric.ping_error = res[2] if isinstance(res, tuple) else str(res)
+                    # one lost packet is not an outage: it shows up as loss, the node goes offline after several in a row
+                    if metric.status != "online" or metric.fails >= FAILS_TO_OFFLINE:
+                        if metric.status != "offline":
+                            logger.warning("Node %s is offline: %s", node["name"], metric.ping_error)
+                        metric.status = "offline"
+                        metric.ping_ms = None
                     if metric.offline_since is None:
                         metric.offline_since = now
                     elif not metric.alerted_down and now - metric.offline_since >= notifier_mod.DOWN_AFTER:
@@ -318,7 +386,7 @@ class SystemMonitor:
                 "time": int(now),
                 "rx": metric.rx_speed,
                 "tx": metric.tx_speed,
-                "ping": metric.ping_ms
+                "ping": check_ping
             })
 
         # Periodically persist cumulative bytes to SQLite (every 10 seconds)
@@ -416,6 +484,8 @@ class SystemMonitor:
                 "enabled": bool(node["enabled"]),
                 "status": status,
                 "ping_ms": ping_ms,
+                "ping_error": metric.ping_error if metric else "",
+                "ping_loss": round(100 * metric.recent_checks.count(False) / len(metric.recent_checks)) if metric and metric.recent_checks else 0,
                 "rx_speed": rx_speed,
                 "tx_speed": tx_speed,
                 "peak_rx": peak_rx,

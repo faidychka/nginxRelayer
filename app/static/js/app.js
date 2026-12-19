@@ -128,7 +128,7 @@ function renderNodes(nodes) {
         let statusClass = 'online', statusLabel = 'В сети';
         if (!node.enabled || node.status === 'disabled') { statusClass = 'disabled'; statusLabel = 'Отключена'; }
         else if (node.status === 'offline') { statusClass = 'offline'; statusLabel = 'Не отвечает'; }
-        const ping = (node.ping_ms !== null && node.status === 'online') ? `${node.ping_ms} ms` : '—';
+        const ping = (node.ping_ms !== null && node.status === 'online') ? `${node.ping_ms} ms${node.ping_loss ? ` <span class="t3" style="font-size:11px" title="Неудачные проверки из последних 30">потери ${node.ping_loss}%</span>` : ''}` : '—';
 
         return `
         <div class="card node ${node.enabled ? '' : 'is-off'}" data-id="${node.id}">
@@ -139,7 +139,7 @@ function renderNodes(nodes) {
                         <div class="node-name truncate">${escapeHtml(node.name)}</div>
                     </div>
                 </div>
-                <span class="badge-status ${statusClass}"><span class="led"></span>${statusLabel}</span>
+                <span class="badge-status ${statusClass}" title="${escapeHtml(node.ping_error || '')}"><span class="led"></span>${statusLabel}</span>
             </div>
             <div class="route mono" title="${escapeHtml(node.domain)} → ${escapeHtml(node.upstream_host)}:${node.port}">
                 <span class="t1">${escapeHtml(node.domain)}</span><i class="arrow"></i><span>${escapeHtml(node.upstream_host)}:${node.port}</span>
@@ -465,10 +465,10 @@ function updateDetailsModalContent(node) {
     const pingText = document.getElementById('detailsPingText');
     if (pingText) {
         if (node.status === 'online' && node.ping_ms !== null) {
-            pingText.textContent = `${node.ping_ms} ms`;
+            pingText.textContent = `${node.ping_ms} ms${node.ping_loss ? ` · потери ${node.ping_loss}%` : ''}`;
             pingText.className = 't1';
         } else {
-            pingText.textContent = node.status === 'disabled' ? 'отключена' : 'не отвечает';
+            pingText.textContent = node.status === 'disabled' ? 'отключена' : (node.ping_error || 'не отвечает');
             pingText.className = 't3';
         }
     }

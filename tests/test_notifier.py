@@ -18,8 +18,8 @@ async def main():
 
     # node 1 answers, node 2 fails; time is faked so 30 s pass between ticks
     up = {1: True, 2: False}
-    async def check(host, port):
-        return (True, 20.0) if up[1 if host == "a.com" else 2] else (False, None)
+    async def check(host, port, timeout=0):
+        return (True, 20.0, "") if up[1 if host == "a.com" else 2] else (False, None, "нет ответа")
     m.check_node_reachability = check
     clock = [1000.0]
     mon.time.time = lambda: clock[0]
