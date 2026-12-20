@@ -1,0 +1,32 @@
+/* What all looks with fixed colours but Remnawave have in common. Loaded before mc.css, gh.css, tg.css and apps.css. */
+
+html:is([data-style="mc"], [data-style="gh"], [data-style="tg"], [data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"]) {
+  color-scheme: dark;
+  /* colours are fixed: no wallpaper, no Christmas scene, no themes */
+  #wall, .blob, .rw-brand, #themes, #navSeg [data-nav="bottom"], .rw-hide { display: none; }
+  .rw-only:not(.rw-brand) { display: revert; }
+  * { scrollbar-color: inherit; }
+}
+html:is([data-style="gh"], [data-style="tg"], [data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"]) body:is(*)::before, html:is([data-style="gh"], [data-style="tg"], [data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"]) body:is(*)::after { content: none; }
+
+/* own icon set, drawn over the hidden ligature text (see remna.js) */
+html:is([data-style="mc"], [data-style="gh"], [data-style="mi"]) {
+  .msi[data-i] { text-indent: 9em; }
+  .msi[data-i]:where(:not(.tf-select-icon)) { position: relative; }
+  .msi[data-i]::before { content: ""; position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; background: currentColor; -webkit-mask: var(--ph) center / contain no-repeat; mask: var(--ph) center / contain no-repeat; }
+}
+
+/* phone: the menu is a drawer on the left, as in both the GitHub and the Telegram app window */
+@media (max-width: 899px) {
+  html:is([data-style="gh"], [data-style="tg"], [data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"])[data-nav] {
+    .dock { inset: 0 auto 0 0; width: 290px; max-width: 84vw; z-index: 48; transform: translateX(-105%); visibility: hidden; transition: transform .2s ease-out, visibility .2s; }
+    &.rw-open .dock { transform: none; visibility: visible; }
+    &.rw-open .topbar { z-index: 47; } &.rw-open .topbar::after { content: ""; position: fixed; inset: 0; background: rgb(0 0 0 / .5); }
+    .dock-in { flex-direction: column; align-items: stretch; justify-content: flex-start; height: 100%; gap: 2px; padding: 0 8px 12px; border: 0; border-radius: 0; background: var(--surface); }
+    .rw-brand { display: flex; align-items: center; gap: 12px; margin: 0 -8px 8px; padding: 16px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+    .rw-brand img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; } .rw-brand img + .msi { display: none; } .rw-brand b { font-weight: inherit; } .rw-brand .msi { font-size: 28px; }
+    .di { flex: none; flex-direction: row; justify-content: flex-start; gap: 16px; width: 100%; height: 44px; padding: 0 14px; border-radius: 6px; }
+    .di .lb, .di.on .lb { font-size: 14px; } .di.on::after { content: none; } .di.on { background: var(--s3); }
+    .modal-box { border-radius: 12px 12px 0 0; }
+  }
+}

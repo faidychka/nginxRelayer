@@ -1,0 +1,21 @@
+/* What Relay needs on top of the looks. Loaded last. */
+html[data-style]:not([data-style="std"]) {
+  .section { margin-top: 32px; }                    /* here all sections are on one page */
+  .section-head { margin-bottom: 16px; }
+  .topbar .logo-mark { width: 36px; height: 36px; }
+  .di.add .msi { color: var(--on-primary); }
+}
+html[data-style="mc"] .topbar .logo-mark { display: none; }
+
+/* the second line of the traffic charts is as important as the first one here */
+html:is([data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"]) { --tx: var(--muted); }
+
+/* phone: long tile names and the port line do not fit next to the burger button */
+@media (max-width: 899px) {
+  html[data-style="remna"] .topbar { .app-sub { display: none; } .app-title { display: block; white-space: nowrap; } .btn-icon { flex: none; } }
+}
+@media (max-width: 479px) {
+  html:is([data-style="dc"], [data-style="vb"], [data-style="wa"], [data-style="ym"], [data-style="sp"], [data-style="mi"]) .stat {
+    padding: 14px 12px; .stat-label { font-size: 12px; gap: 7px; } .stat-label > .msi { width: 26px; height: 26px; font-size: 15px; }
+  }
+}

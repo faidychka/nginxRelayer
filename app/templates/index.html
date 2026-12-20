@@ -7,13 +7,28 @@
     <script>
         try { let t = localStorage.getItem('relay_theme'); if (t === 'red-blue') t = 'google-dark'; if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
     </script>
+    <script>
+      try {
+        document.documentElement.dataset.style = localStorage.getItem('relay_style') || 'std';
+        document.documentElement.dataset.nav = localStorage.getItem('relay_nav') || 'bottom';
+      } catch (e) {}
+    </script>
     <link rel="icon" href="/static/img/favicon.png?v={{ asset_version }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700&family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&display=block" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Montserrat:wght@400;500;600;700&family=Fira+Mono:wght@400;500;700&family=Tiny5&family=Golos+Text:wght@400;500;600;700&family=Oswald:wght@500;600&family=Open+Sans:wght@400;600;700&family=Noto+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/ios.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/remna.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/looks.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/mc.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/gh.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/tg.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/apps.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/looks/relay.css?v={{ asset_version }}">
 </head>
 <body id="top">
 
@@ -534,6 +549,36 @@
                 </div>
 
                 <div id="paneSettingsTheme" class="tab-pane active space-y-6">
+                    <div>
+                        <div class="group-title"><span class="msi">style</span>Стиль</div>
+                        <div class="g-styles" id="styles">
+                          <button type="button" class="style-card" data-style-val="std"><span class="style-pic"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Обычный</b><span class="hint">Плотные блоки на ровном фоне</span></button>
+                          <button type="button" class="style-card" data-style-val="ios"><span class="style-pic ios"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>iOS</b><span class="hint">Жидкое стекло и обои. Темы тоже работают</span></button>
+                          <button type="button" class="style-card" data-style-val="remna"><span class="style-pic rw"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Remnawave</b><span class="hint">Как в панели Remnawave. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="mc"><span class="style-pic mc"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Minecraft</b><span class="hint">Как на minecraft.net. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="gh"><span class="style-pic gh"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>GitHub</b><span class="hint">Как на github.com. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="tg"><span class="style-pic tg"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Telegram</b><span class="hint">Как Telegram Desktop. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="dc"><span class="style-pic dc"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Discord</b><span class="hint">Как в приложении Discord. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="vb"><span class="style-pic vb"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Viber</b><span class="hint">Фиолетовый, как Viber. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="wa"><span class="style-pic wa"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>WhatsApp</b><span class="hint">Как WhatsApp Web. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="ym"><span class="style-pic ym"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Яндекс Музыка</b><span class="hint">Чёрный с жёлтым и волной. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="sp"><span class="style-pic sp"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Spotify</b><span class="hint">Как плеер Spotify. Цвета свои, темы не действуют</span></button>
+                          <button type="button" class="style-card" data-style-val="mi"><span class="style-pic mi"><i class="p-card"></i><i class="p-dock"></i><i class="p-on"></i></span><b>Майами нуар</b><span class="hint">Ночной город и кровавая луна. Цвета свои, темы не действуют</span></button>
+                        </div>
+                    </div>
+                    <div class="card p-5 space-y-4" id="glassCard">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="group-title" style="margin:0"><span class="msi">tune</span>Стекло</div>
+                        <div class="segmented" id="glassPresets">
+                          <button type="button" class="poll-interval-btn" data-preset="clear">Прозрачное</button>
+                          <button type="button" class="poll-interval-btn" data-preset="frost">Матовое</button>
+                          <button type="button" class="poll-interval-btn" data-preset="solid">Плотное</button>
+                        </div>
+                      </div>
+                      <div id="glassSet"></div>
+                    </div>
+                    <div id="themes">
+                        <div class="group-title"><span class="msi">palette</span>Цвета</div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <button type="button" class="theme-card active" data-theme-val="dark">
                             <span class="theme-swatch"><i style="background:#0e0e10"></i><i style="background:#16161a"></i><i style="background:#f2f2f3"></i><i style="background:#75757d"></i></span>
@@ -635,6 +680,7 @@
                             <span class="theme-swatch"><i style="background:#f7f3ea"></i><i style="background:#fffdf8"></i><i style="background:#8a6d3b"></i><i style="background:#2a241a"></i></span>
                             <span class="t1">Песок</span><span class="hint">Светлая</span>
                         </button>
+                    </div>
                     </div>
 
                 </div>
@@ -912,5 +958,7 @@
 
     <script src="/static/js/app.js?v={{ asset_version }}"></script>
     <script src="/static/js/m3.js?v={{ asset_version }}"></script>
+    <script src="/static/looks/remna.js?v={{ asset_version }}"></script>
+    <script src="/static/looks/ios.js?v={{ asset_version }}"></script>
 </body>
 </html>

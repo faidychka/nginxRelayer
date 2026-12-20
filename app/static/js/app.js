@@ -1785,6 +1785,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Theme selector cards
+    document.getElementById('styles').addEventListener('click', e => {
+        const card = e.target.closest('.style-card');
+        if (!card) return;
+        applyStyle(card.dataset.styleVal); // looks/ios.js, remembers the choice itself
+        setTheme(document.documentElement.dataset.theme, false); // charts take their colours from CSS
+    });
+
     document.querySelectorAll('.theme-card').forEach(card => {
         card.addEventListener('click', () => {
             const val = card.dataset.themeVal;

@@ -71,10 +71,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines carry the
 
 BASE_DIR = Path(__file__).resolve().parent
 # Cache-busting token so browsers pick up new JS/CSS after an update
-ASSET_VERSION = str(int(max(
-    (BASE_DIR / "static" / "js" / "app.js").stat().st_mtime,
-    (BASE_DIR / "static" / "css" / "style.css").stat().st_mtime,
-)))
+ASSET_VERSION = str(int(max(f.stat().st_mtime for f in (BASE_DIR / "static").rglob("*.*"))))
 
 
 async def nginx_retry_loop():
